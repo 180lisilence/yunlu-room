@@ -5,7 +5,7 @@
     <!-- List screen -->
     <string name="tab_user_apps">用户应用</string>
     <string name="tab_system_apps">系统应用</string>
-    <string name="search_hint">搜索名称或包名</string>
+    <string name="search_hint">搜索名称 / 拼音 / 首字母 / 包名</string>
     <string name="sort_by_name">按名称</string>
     <string name="sort_by_size">按大小</string>
     <string name="sort_by_install_time">按安装时间</string>
@@ -57,6 +57,15 @@
     <string name="extract_saved">已保存 %1$d 个文件到「下载/云麓空间」</string>
     <string name="extract_no_share">没有可分享的文件</string>
     <string name="extract_split_warning">当前应用含配置分片，仅提取主包无法直接安装。</string>
+    <string name="extract_zip">导出 ZIP</string>
+    <string name="extract_zip_saved">已导出为 ZIP 压缩包</string>
+    <string name="extract_zip_failed">导出失败：%1$s</string>
+    <string name="detail_section_signature">签名信息</string>
+    <string name="detail_signature_subject">证书主体</string>
+    <string name="detail_signature_sha256">SHA-256</string>
+    <string name="detail_signature_sha1">SHA-1</string>
+    <string name="detail_signature_validity">有效期</string>
+    <string name="detail_no_signature">无法读取签名信息（可能被系统保护）</string>
     <string name="extract_list_header">已提取文件</string>
     <string name="extract_path_label">保存位置（应用私有目录）</string>
     <string name="extract_storage_permission_needed">Android 9 及以下保存到下载目录需要存储权限，请授权或改用「分享」。</string>
@@ -82,7 +91,7 @@
     <string name="settings_about">关于</string>
     <string name="settings_version">版本</string>
     <string name="settings_privacy">隐私说明</string>
-    <string name="settings_privacy_body">应用数据不采集、不上传，全部在本地完成。仅在「应用更新」中访问 GitHub Releases 获取安装包，其余功能不联网。</string>
+    <string name="settings_privacy_body">应用数据不采集、不上传，全部在本地完成。仅在「应用更新」中访问本站分发地址 https://lizyi.asia/yunlu/ 获取新版本与校验值，其余功能不联网。</string>
     <string name="settings_permission_note">权限说明</string>
     <string name="settings_permission_body">「查看全部应用」需要 QUERY_ALL_PACKAGES 权限（Android 11+ 自动授予）；卸载通过系统卸载界面由你确认；提取安装包只读取系统分区、不做任何修改，Android 9 及以下在保存到下载目录时需存储权限。</string>
     <string name="settings_extracted_title">已提取的安装包</string>
@@ -130,7 +139,7 @@
     <string name="usage_open_settings">去开启</string>
     <string name="update_title">应用更新</string>
     <string name="update_version">当前版本 %1$s（%2$d）</string>
-    <string name="update_idle">点「检查更新」从 GitHub Releases 获取新版本，只有这一个功能会联网</string>
+    <string name="update_idle">点「检查更新」从 https://lizyi.asia/yunlu/ 获取新版本，只有这一个功能会联网</string>
     <string name="update_checking">正在检查更新…</string>
     <string name="update_latest">已是最新版本 %1$s</string>
     <string name="update_downloading">正在下载 v%1$s（%2$d%%）</string>
@@ -152,4 +161,25 @@
     <string name="update_dialog_retry">重试</string>
     <string name="update_dialog_failed_title">更新失败</string>
     <string name="update_dialog_failed">%1$s</string>
+    <string name="update_dialog_ignore">忽略此版本</string>
+    <string name="update_dialog_wifi_title">等待 Wi-Fi</string>
+    <string name="update_dialog_wifi_body">已开启「仅 Wi-Fi 下载」，当前是移动数据网络。可在设置中关闭该开关，或现在仍用移动数据下载。</string>
+    <string name="update_dialog_wifi_continue">仍要下载</string>
+
+    <!-- V4 settings additions -->
+    <string name="settings_update_title">更新设置</string>
+    <string name="settings_update_wifi">仅在 Wi-Fi 下下载更新</string>
+    <string name="settings_update_wifi_desc">开启后，移动数据下不会自动下载安装包</string>
+    <string name="settings_update_ignored">已忽略版本 %1$s</string>
+    <string name="settings_update_ignored_clear">取消忽略</string>
+    <string name="settings_update_ignored_none">没有忽略任何版本</string>
+    <string name="settings_update_channel_note">分发地址：https://lizyi.asia/yunlu/version.json</string>
+    <string name="settings_theme_title">外观</string>
+    <string name="settings_dynamic_color">跟随壁纸取色</string>
+    <string name="settings_dynamic_color_desc">按系统壁纸生成配色，Android 12 及以上可用</string>
+    <string name="slim_menu">瘦身建议</string>
+    <string name="slim_title">瘦身建议</string>
+    <string name="slim_desc">以下应用占用超过 50 MB，且连续 30 天没有打开过。卸载前请确认不再需要其中的数据。</string>
+    <string name="slim_empty">当前没有可建议清理的应用</string>
+    <string name="slim_idle_tag">30 天未使用</string>
 </resources>

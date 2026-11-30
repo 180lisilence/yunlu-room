@@ -208,9 +208,55 @@ class ApkExtractor @Inject constructor(
         return Intent.createChooser(inner, chooserTitle)
     }
 
+    /** Pack every file of [dir] into a ZIP stream (used by the SAF "export zip" flow). */
+    suspend fun writeZip(dir: File, out: java.io.OutputStream): Result<Long> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val files = dir.listFiles { f -> f.isFile }?.sortedBy { it.name }.orEmpty()
+                if (files.isEmpty()) error("没有可打包的文件")
+                var total = 0L
+                java.util.zip.ZipOutputStream(out).use { zip ->
+                    files.forEach { file ->
+                        zip.putNextEntry(java.util.zip.ZipEntry(file.name))
+                        file.inputStream().use { input -> input.copyTo(zip) }
+                        zip.closeEntry()
+                        total += file.length()
+                    }
+                    zip.finish()
+                }
+                total
+            }
+        }
+
+    /**
+     * Share several bundles at once (list page batch export). APK dirs may each
+     * hold one file; all of them go into a single SEND_MULTIPLE sheet.
+     */
+    fun buildShareIntentForDirs(dirs: List<File>, chooserTitle: String): Intent? {
+        val uris = ArrayList<Uri>()
+        dirs.forEach { dir ->
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".apk") }?.forEach { file ->
+                runCatching { uriFor(file) }.getOrNull()?.let { uris += it }
+            }
+        }
+        if (uris.isEmpty()) return null
+        val inner = if (uris.size == 1) {
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uris[0], MIME_APK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = MIME_APK
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        return Intent.createChooser(inner, chooserTitle)
+    }
+
     /** Previously extracted bundles, newest first — lets users re-share later. */
-    fun listExtracted(): List<File> =
-        extractRoot().listFiles { f -> f.isDirectory }
+    fun listExtracted(): List<File> =        extractRoot().listFiles { f -> f.isDirectory }
             ?.sortedByDescending { it.lastModified() }
             .orEmpty()
 

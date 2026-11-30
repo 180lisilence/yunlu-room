@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
@@ -28,6 +29,10 @@ import java.util.concurrent.ConcurrentHashMap
 import com.yunlu.kongjian.core.model.AppInfo
 import com.yunlu.kongjian.core.model.DANGEROUS_PERMISSIONS
 import com.yunlu.kongjian.core.model.PermissionInfo
+import com.yunlu.kongjian.core.model.SignatureInfo
+import java.security.MessageDigest
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -118,9 +123,10 @@ class AppRepository @Inject constructor(
     private fun loadOneApp(packageInfo: PackageInfo): AppInfo? = try {
         val appInfo = packageInfo.applicationInfo ?: return null
         val apkFile = appInfo.sourceDir?.let { java.io.File(it) }
+        val label = packageManager.getApplicationLabel(appInfo).toString()
         AppInfo(
             packageName = packageInfo.packageName,
-            label = packageManager.getApplicationLabel(appInfo).toString(),
+            label = label,
             icon = runCatching {
                 rasterizeIcon(packageManager.getApplicationIcon(appInfo))
             }.getOrNull(),
@@ -138,6 +144,8 @@ class AppRepository @Inject constructor(
             apkSizeBytes = apkFile?.length() ?: 0L,
             targetSdk = appInfo.targetSdkVersion,
             minSdk = appInfo.minSdkVersion,
+            pinyin = com.yunlu.kongjian.core.util.Pinyin.full(label),
+            pinyinInitials = com.yunlu.kongjian.core.util.Pinyin.initials(label),
         )
     } catch (_: Exception) {
         null
@@ -145,11 +153,16 @@ class AppRepository @Inject constructor(
 
     /** Load full detail (permissions, installer, paths) for one package. */
     suspend fun loadAppDetail(packageName: String): AppDetail? = withContext(Dispatchers.IO) {
-        val packageInfo: PackageInfo = try {
-            packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
-        } catch (_: PackageManager.NameNotFoundException) {
-            return@withContext null
-        }
+        val packageInfo: PackageInfo = runCatching {
+            // Signing certs need their own flag; permissions need another one.
+            val flag = PackageManager.GET_PERMISSIONS or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            packageManager.getPackageInfo(packageName, flag)
+        }.getOrNull() ?: return@withContext null
         val appInfo = packageInfo.applicationInfo ?: return@withContext null
 
         val requested = packageInfo.requestedPermissions ?: emptyArray()
@@ -192,7 +205,37 @@ class AppRepository @Inject constructor(
             installerPackage = readInstallerPackageName(packageName),
             sourceDir = appInfo.sourceDir ?: "-",
             permissions = permissions,
+            signatures = readSignatures(packageInfo),
         )
+    }
+
+    /** Decode the APK signing certificates into readable fingerprints. */
+    private fun readSignatures(packageInfo: PackageInfo): List<SignatureInfo> = try {
+        @Suppress("DEPRECATION")
+        val certs: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.signingInfo?.apkContentsSigners ?: emptyArray()
+        } else {
+            packageInfo.signatures ?: emptyArray()
+        }
+        val factory = CertificateFactory.getInstance("X.509")
+        certs.map { signature ->
+            val der = signature.toByteArray()
+            val cert = factory.generateCertificate(der.inputStream()) as X509Certificate
+            SignatureInfo(
+                sha256 = digestHex("SHA-256", der),
+                sha1 = digestHex("SHA-1", der),
+                subject = cert.subjectDN.name,
+                validFrom = cert.notBefore.time,
+                validTo = cert.notAfter.time,
+            )
+        }.distinctBy { it.sha256 }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    private fun digestHex(algorithm: String, bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance(algorithm).digest(bytes)
+        return digest.joinToString(":") { String.format("%02X", it) }
     }
 
     private fun readInstallerPackageName(packageName: String): String? = try {

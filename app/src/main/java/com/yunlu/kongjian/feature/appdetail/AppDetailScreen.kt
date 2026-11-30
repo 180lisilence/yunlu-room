@@ -131,6 +131,28 @@ fun AppDetailScreen(
         }
     }
 
+    // Export the extracted bundle as a single ZIP to a directory the user picks.
+    val zipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) viewModel.exportZipTo(uri)
+    }
+
+    LaunchedEffect(extractState.zippedBytes, extractState.zipError) {
+        val bytes = extractState.zippedBytes
+        val err = extractState.zipError
+        when {
+            bytes != null -> {
+                snackbarHostState.showSnackbar(context.getString(R.string.extract_zip_saved))
+                viewModel.consumeZipNotice()
+            }
+            err != null -> {
+                snackbarHostState.showSnackbar(context.getString(R.string.extract_zip_failed, err))
+                viewModel.consumeZipNotice()
+            }
+        }
+    }
+
     // Surface extraction / save outcomes as a snackbar, then clear the flag.
     LaunchedEffect(extractState.savedCount) {
         val count = extractState.savedCount
@@ -365,6 +387,13 @@ fun AppDetailScreen(
             dismissButton = {
                 Row {
                     TextButton(
+                        onClick = {
+                            zipLauncher.launch((result.dir?.name ?: "apk").trimEnd('/') + ".zip")
+                        },
+                    ) {
+                        Text(stringResource(R.string.extract_zip))
+                    }
+                    TextButton(
                         onClick = { requestSaveToDownloads() },
                         enabled = !extractState.saving,
                     ) {
@@ -549,6 +578,48 @@ private fun DetailContent(
                         detail.sourceDir,
                         monospace = true,
                     )
+                }
+            }
+        }
+
+        // ---- Signing certificate ----
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.detail_section_signature),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    if (detail.signatures.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.detail_no_signature),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        detail.signatures.forEach { signature ->
+                            InfoRow(
+                                stringResource(R.string.detail_signature_subject),
+                                signature.subject,
+                            )
+                            InfoRow(
+                                stringResource(R.string.detail_signature_sha256),
+                                signature.sha256,
+                                monospace = true,
+                            )
+                            InfoRow(
+                                stringResource(R.string.detail_signature_sha1),
+                                signature.sha1,
+                                monospace = true,
+                            )
+                            InfoRow(
+                                stringResource(R.string.detail_signature_validity),
+                                "${formatDateTime(signature.validFrom)} ~ ${formatDateTime(signature.validTo)}",
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                    }
                 }
             }
         }

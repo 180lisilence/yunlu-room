@@ -29,7 +29,7 @@ fun AppManagerTheme(
     // Dynamic color reads wallpaper colors synchronously on the main thread; on
     // some ROMs this call blocks long enough that the system splash screen
     // never goes away (app appears stuck at the launcher icon). Default OFF.
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = com.yunlu.kongjian.core.util.UiPrefs.dynamicColor,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {

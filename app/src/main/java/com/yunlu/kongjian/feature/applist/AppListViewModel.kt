@@ -2,6 +2,7 @@ package com.yunlu.kongjian.feature.applist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Intent
 import com.yunlu.kongjian.core.model.AppInfo
 import com.yunlu.kongjian.core.model.SortMode
 import com.yunlu.kongjian.core.model.applyFilter
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import java.io.File
 
 data class AppListUiState(
     val isLoading: Boolean = true,
@@ -152,6 +154,7 @@ class AppListViewModel @Inject constructor(
             var success = 0
             var failed = 0
             var totalBytes = 0L
+            val dirs = mutableListOf<File>()
             _batchExtractState.value = BatchExtractState.Running(0, packages.size)
             packages.forEachIndexed { index, pkg ->
                 val result = runCatching {
@@ -160,12 +163,14 @@ class AppListViewModel @Inject constructor(
                 if (result?.success == true) {
                     success++
                     totalBytes += result.totalBytes
+                    result.dir?.let { dirs += it }
                 } else {
                     failed++
                 }
                 _batchExtractState.value = BatchExtractState.Running(index + 1, packages.size)
             }
             _batchExtractState.value = BatchExtractState.Done(success, failed, totalBytes)
+            lastBatchDirs = dirs
             val msg = if (failed == 0) {
                 "已提取 $success 个应用（${totalBytes / 1024 / 1024} MB），可在「设置」页查看并分享"
             } else {
@@ -174,4 +179,10 @@ class AppListViewModel @Inject constructor(
             _batchExtractMessage.emit(msg)
         }
     }
+
+    /** Directories produced by the last batch run, used by the "share" action. */
+    private var lastBatchDirs: List<File> = emptyList()
+
+    fun buildBatchShareIntent(chooserTitle: String): Intent? =
+        apkExtractor.buildShareIntentForDirs(lastBatchDirs, chooserTitle)
 }

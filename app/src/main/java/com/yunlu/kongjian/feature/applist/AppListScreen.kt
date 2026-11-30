@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +31,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -48,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yunlu.kongjian.R
 import com.yunlu.kongjian.core.model.AppInfo
 import com.yunlu.kongjian.core.model.SortMode
+import com.yunlu.kongjian.core.model.isIdle
 import com.yunlu.kongjian.core.util.formatDateTime
 import com.yunlu.kongjian.core.util.formatFileSize
 import kotlinx.coroutines.launch
@@ -116,6 +121,7 @@ fun AppListScreen(
 
     // ---- Batch APK extract -----------------------------------------------
     val batchExtractState by viewModel.batchExtractState.collectAsStateWithLifecycle()
+    var showSlim by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         viewModel.batchExtractMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -188,6 +194,29 @@ fun AppListScreen(
                         ) {
                             androidx.compose.material3.Text("提取")
                         }
+                        if (batchExtractState is BatchExtractState.Done) {
+                            androidx.compose.material3.IconButton(
+                                onClick = {
+                                    val intent = viewModel.buildBatchShareIntent(
+                                        context.getString(R.string.extract_share)
+                                    )
+                                    if (intent != null) {
+                                        runCatching { context.startActivity(intent) }
+                                    } else {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.extract_no_share)
+                                            )
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Filled.Share,
+                                    contentDescription = stringResource(R.string.extract_share),
+                                )
+                            }
+                        }
                         IconButton(onClick = { startUninstall(selected.toList()) }) {
                             Icon(
                                 Icons.Filled.Delete,
@@ -247,6 +276,9 @@ fun AppListScreen(
                         }
                         IconButton(onClick = { viewModel.refresh() }) {
                             Icon(Icons.Filled.Refresh, contentDescription = null)
+                        }
+                        IconButton(onClick = { showSlim = true }) {
+                            Icon(Icons.Filled.Warning, contentDescription = stringResource(R.string.slim_menu))
                         }
                         IconButton(onClick = onOpenSettings) {
                             Icon(
@@ -371,6 +403,75 @@ fun AppListScreen(
                 }
             }
         }
+    }
+
+    // ---- Slim-down suggestions: big + idle apps --------------------------
+    if (showSlim) {
+        val suggestions = state.userApps
+            .filter { it.storageBytes >= 50L * 1024 * 1024 && it.usage.isIdle() }
+            .sortedByDescending { it.storageBytes }
+            .take(15)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showSlim = false },
+            title = { Text(stringResource(R.string.slim_title)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.slim_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (suggestions.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.slim_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            modifier = Modifier.height(360.dp),
+                        ) {
+                            items(suggestions, key = { it.packageName }) { app ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = formatFileSize(context, app.storageBytes) +
+                                                " · " + stringResource(R.string.slim_idle_tag),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            showSlim = false
+                                            startUninstall(listOf(app.packageName))
+                                        },
+                                    ) {
+                                        Text(stringResource(R.string.menu_uninstall))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSlim = false }) {
+                    Text(stringResource(R.string.extract_close))
+                }
+            },
+        )
     }
 }
 

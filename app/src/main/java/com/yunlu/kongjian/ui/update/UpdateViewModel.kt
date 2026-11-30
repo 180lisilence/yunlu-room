@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunlu.kongjian.data.UpdateInfo
 import com.yunlu.kongjian.data.Updater
+import com.yunlu.kongjian.data.WifiOnlyBlockedException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,9 @@ class UpdateViewModel @Inject constructor(
         /** Nothing to show (no update, or already dismissed). */
         data object Silent : State
         data class Found(val info: UpdateInfo) : State
+
+        /** Wi-Fi-only is on and the device is on mobile data. */
+        data class WaitingWifi(val info: UpdateInfo) : State
         data class Downloading(val versionName: String, val percent: Int) : State
         data class Ready(val versionName: String, val apk: File) : State
         data class Failed(val versionName: String, val message: String) : State
@@ -51,9 +55,16 @@ class UpdateViewModel @Inject constructor(
         }
     }
 
-    fun startDownload() {
-        val found = _state.value as? State.Found ?: return
-        val info = found.info
+    fun startDownload(force: Boolean = false) {
+        val info: UpdateInfo = when (val current = _state.value) {
+            is State.Found -> current.info
+            is State.WaitingWifi -> current.info
+            else -> lastInfo ?: return
+        }
+        if (!force && updater.wifiOnly && !updater.isOnUnmeteredNetwork()) {
+            _state.value = State.WaitingWifi(info)
+            return
+        }
         _state.value = State.Downloading(info.versionName, 0)
         viewModelScope.launch {
             runCatching {
@@ -63,31 +74,33 @@ class UpdateViewModel @Inject constructor(
             }.onSuccess { apk ->
                 _state.value = State.Ready(info.versionName, apk)
             }.onFailure { error ->
-                _state.value = State.Failed(
-                    info.versionName,
-                    error.message ?: error.javaClass.simpleName,
-                )
+                _state.value = if (error is WifiOnlyBlockedException) {
+                    State.WaitingWifi(info)
+                } else {
+                    State.Failed(info.versionName, error.message ?: error.javaClass.simpleName)
+                }
             }
         }
     }
 
     fun retry() {
-        val info = lastInfo ?: return
-        _state.value = State.Downloading(info.versionName, 0)
-        viewModelScope.launch {
-            runCatching {
-                updater.download(info) { percent ->
-                    _state.value = State.Downloading(info.versionName, percent)
-                }
-            }.onSuccess { apk ->
-                _state.value = State.Ready(info.versionName, apk)
-            }.onFailure { error ->
-                _state.value = State.Failed(
-                    info.versionName,
-                    error.message ?: error.javaClass.simpleName,
-                )
-            }
+        val info = lastInfo ?: run {
+            _state.value = State.Silent
+            return
         }
+        _state.value = State.Found(info)
+        startDownload(force = true)
+    }
+
+    /** Skip this build: launch checks will not prompt for it again. */
+    fun ignoreThisVersion() {
+        val info = when (val current = _state.value) {
+            is State.Found -> current.info
+            is State.WaitingWifi -> current.info
+            else -> lastInfo
+        }
+        if (info != null) updater.ignoredVersionCode = info.versionCode
+        _state.value = State.Silent
     }
 
     fun dismiss() {

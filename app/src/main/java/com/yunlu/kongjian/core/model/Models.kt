@@ -45,6 +45,10 @@ data class AppInfo(
     val storageBytes: Long = 0L,
     /** V3 B2: usage stats; null until filled or when the permission is absent. */
     val usage: UsageInfo? = null,
+    /** V4: pinyin of the label (e.g. yunlukongjian) for pinyin search. */
+    val pinyin: String = "",
+    /** V4: pinyin initials of the label (e.g. ylk j). */
+    val pinyinInitials: String = "",
 )
 
 /** A single requested permission of an app. */
@@ -54,12 +58,23 @@ data class PermissionInfo(
     val dangerous: Boolean,
 )
 
+/** Signing certificate of an installed APK (used to spot re-signed builds). */
+data class SignatureInfo(
+    val sha256: String,
+    val sha1: String,
+    /** e.g. `CN=msll, OU=msll, O=msll` — parsed from the X.509 subject. */
+    val subject: String,
+    val validFrom: Long,
+    val validTo: Long,
+)
+
 /** Full detail of an app (loaded lazily when the detail page opens). */
 data class AppDetail(
     val info: AppInfo,
     val installerPackage: String?,
     val sourceDir: String,
     val permissions: List<PermissionInfo>,
+    val signatures: List<SignatureInfo> = emptyList(),
 )
 
 /**
@@ -161,12 +176,16 @@ fun List<AppInfo>.applyFilter(
     idleOnly: Boolean = false,
 ): List<AppInfo> {
     val now = System.currentTimeMillis()
+    val q = query.trim()
+    val lower = q.lowercase()
     return asSequence()
         .filter { it.isSystemApp == includeSystem }
         .filter {
-            query.isBlank() ||
-                it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
+            if (q.isBlank()) return@filter true
+            it.label.contains(q, ignoreCase = true) ||
+                it.packageName.contains(q, ignoreCase = true) ||
+                (lower.isNotEmpty() && it.pinyin.contains(lower)) ||
+                (lower.isNotEmpty() && it.pinyinInitials.contains(lower))
         }
         .filter { !idleOnly || it.usage.isIdle(now) }
         .let { seq ->

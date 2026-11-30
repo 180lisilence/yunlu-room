@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,6 +53,8 @@ fun SettingsScreen(
     val summary by viewModel.bundleSummary.collectAsStateWithLifecycle()
     val cleared by viewModel.clearedCount.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
+    val ignoredVersion by viewModel.ignoredVersionCode.collectAsStateWithLifecycle()
 
     LaunchedEffect(cleared) {
         val count = cleared
@@ -177,10 +180,14 @@ fun SettingsScreen(
                         )
 
                         is UpdateUiState.Error -> Text(
-                            text = stringResource(
-                                R.string.update_error,
-                                update.code.substringAfter(':'),
-                            ),
+                            text = if (update.code == "ERR_WIFI:") {
+                                stringResource(R.string.update_dialog_wifi_body)
+                            } else {
+                                stringResource(
+                                    R.string.update_error,
+                                    update.code.substringAfter(':'),
+                                )
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -232,6 +239,63 @@ fun SettingsScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
+                        text = stringResource(R.string.settings_update_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_update_wifi),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_update_wifi_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = wifiOnly, onCheckedChange = { viewModel.setWifiOnly(it) })
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (ignoredVersion > 0) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_update_ignored,
+                                    ignoredVersion.toString(),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { viewModel.clearIgnoredVersion() }) {
+                                Text(stringResource(R.string.settings_update_ignored_clear))
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.settings_update_ignored_none),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_update_channel_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
                         text = stringResource(R.string.settings_extracted_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -263,6 +327,42 @@ fun SettingsScreen(
                                 Text(stringResource(R.string.settings_extracted_action))
                             }
                         }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_theme_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_dynamic_color),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_dynamic_color_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = com.yunlu.kongjian.core.util.UiPrefs.dynamicColor,
+                            onCheckedChange = {
+                                com.yunlu.kongjian.core.util.UiPrefs.setDynamicColor(it)
+                            },
+                            enabled = android.os.Build.VERSION.SDK_INT >=
+                                android.os.Build.VERSION_CODES.S,
+                        )
                     }
                 }
             }

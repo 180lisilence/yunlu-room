@@ -49,6 +49,9 @@ data class ExtractUiState(
     val saving: Boolean = false,
     val result: ApkExtractResult? = null,
     val savedCount: Int? = null,
+    /** Bytes written by the last "export as ZIP" run, null when it did not run. */
+    val zippedBytes: Long? = null,
+    val zipError: String? = null,
     /** Raw failure code (e.g. ERR_NO_SOURCE); the UI maps it to localized text. */
     val error: String? = null,
 ) {
@@ -60,6 +63,7 @@ class AppDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: AppRepository,
     private val extractor: ApkExtractor,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
     private val packageName: String = savedStateHandle["packageName"] ?: ""
@@ -148,6 +152,27 @@ class AppDetailViewModel @Inject constructor(
     fun buildShareIntent(chooserTitle: String): Intent? {
         val dir = _extractState.value.result?.dir ?: return null
         return extractor.buildShareIntent(dir, chooserTitle)
+    }
+
+    /** Write the extracted bundle as one ZIP to the SAF URI the user picked. */
+    fun exportZipTo(uri: android.net.Uri) {
+        val dir = _extractState.value.result?.dir ?: return
+        viewModelScope.launch {
+            val outcome = runCatching {
+                val resolver = appContext.contentResolver
+                resolver.openOutputStream(uri)?.let { out ->
+                    extractor.writeZip(dir, out).getOrThrow()
+                } ?: error("无法写入目标位置")
+            }
+            _extractState.value = _extractState.value.copy(
+                zippedBytes = outcome.getOrNull(),
+                zipError = outcome.exceptionOrNull()?.message,
+            )
+        }
+    }
+
+    fun consumeZipNotice() {
+        _extractState.value = _extractState.value.copy(zippedBytes = null, zipError = null)
     }
 
     /** True when this app ships configuration splits (base-only won't install). */

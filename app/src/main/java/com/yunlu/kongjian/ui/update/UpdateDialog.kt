@@ -2,6 +2,7 @@ package com.yunlu.kongjian.ui.update
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,6 +86,27 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
             confirmButton = {
                 TextButton(onClick = { viewModel.startDownload() }) {
                     Text(stringResource(R.string.update_dialog_update))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { viewModel.ignoreThisVersion() }) {
+                        Text(stringResource(R.string.update_dialog_ignore))
+                    }
+                    TextButton(onClick = { viewModel.dismiss() }) {
+                        Text(stringResource(R.string.update_dialog_later))
+                    }
+                }
+            },
+        )
+
+        is UpdateViewModel.State.WaitingWifi -> AlertDialog(
+            onDismissRequest = { viewModel.dismiss() },
+            title = { Text(stringResource(R.string.update_dialog_wifi_title)) },
+            text = { Text(stringResource(R.string.update_dialog_wifi_body)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.startDownload(force = true) }) {
+                    Text(stringResource(R.string.update_dialog_wifi_continue))
                 }
             },
             dismissButton = {

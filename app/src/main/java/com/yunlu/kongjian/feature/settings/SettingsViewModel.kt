@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.data.ApkExtractor
 import com.yunlu.kongjian.data.Updater
+import com.yunlu.kongjian.data.WifiOnlyBlockedException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,6 +33,12 @@ class SettingsViewModel @Inject constructor(
 
     private val _clearedCount = MutableStateFlow<Int?>(null)
     val clearedCount: StateFlow<Int?> = _clearedCount.asStateFlow()
+
+    private val _wifiOnly = MutableStateFlow(updater.wifiOnly)
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
+    private val _ignoredVersionCode = MutableStateFlow(updater.ignoredVersionCode)
+    val ignoredVersionCode: StateFlow<Int> = _ignoredVersionCode.asStateFlow()
 
     private val _openDirResult = MutableSharedFlow<OpenDirResult>(extraBufferCapacity = 1)
     val openDirResult: SharedFlow<OpenDirResult> = _openDirResult.asSharedFlow()
@@ -108,9 +115,13 @@ class SettingsViewModel @Inject constructor(
                 }.onSuccess { apk ->
                     _updateState.value = UpdateUiState.Ready(info.versionName, apk)
                 }.onFailure { error ->
-                    _updateState.value = UpdateUiState.Error(
-                        "ERR_DOWNLOAD:" + (error.message ?: error.javaClass.simpleName)
-                    )
+                    _updateState.value = if (error is WifiOnlyBlockedException) {
+                        UpdateUiState.Error("ERR_WIFI:")
+                    } else {
+                        UpdateUiState.Error(
+                            "ERR_DOWNLOAD:" + (error.message ?: error.javaClass.simpleName)
+                        )
+                    }
                 }
             }.onFailure { error ->
                 _updateState.value = UpdateUiState.Error(
@@ -134,6 +145,16 @@ class SettingsViewModel @Inject constructor(
 
     fun consumeNotice() {
         _clearedCount.value = null
+    }
+
+    fun setWifiOnly(enabled: Boolean) {
+        updater.wifiOnly = enabled
+        _wifiOnly.value = enabled
+    }
+
+    fun clearIgnoredVersion() {
+        updater.ignoredVersionCode = 0
+        _ignoredVersionCode.value = 0
     }
 }
 
