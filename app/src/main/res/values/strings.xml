@@ -146,6 +146,8 @@
     <string name="update_dialog_downloading">正在下载 v%1$s</string>
     <string name="update_dialog_ready_title">v%1$s 下载完成</string>
     <string name="update_dialog_ready_body">点击「安装」，系统会弹出覆盖安装确认，数据不会丢失。</string>
+    <string name="update_dialog_auto_body">已自动拉起系统安装器，请在系统弹窗中点「安装」；若未弹出，点下方按钮重试。</string>
+    <string name="update_dialog_reinstall">重新拉起安装</string>
     <string name="update_dialog_install">安装</string>
     <string name="update_dialog_retry">重试</string>
     <string name="update_dialog_failed_title">更新失败</string>

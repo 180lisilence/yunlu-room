@@ -33,6 +33,30 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
 
     LaunchedEffect(Unit) { viewModel.checkOnLaunch() }
 
+    // 下载完成即自动拉起系统安装器：用户只需在系统弹窗里点一次「安装」。
+    val ready = state as? UpdateViewModel.State.Ready
+    LaunchedEffect(ready) {
+        if (ready != null) {
+            val intent = viewModel.installIntent()
+            if (intent != null) {
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.update_dialog_failed, it.message ?: ""),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } else {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.update_need_permission),
+                    Toast.LENGTH_LONG,
+                ).show()
+                runCatching { context.startActivity(viewModel.unknownSourcesIntent()) }
+            }
+        }
+    }
+
     when (val current = state) {
         is UpdateViewModel.State.Silent -> Unit
 
@@ -90,7 +114,7 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
         is UpdateViewModel.State.Ready -> AlertDialog(
             onDismissRequest = { viewModel.dismiss() },
             title = { Text(stringResource(R.string.update_dialog_ready_title, current.versionName)) },
-            text = { Text(stringResource(R.string.update_dialog_ready_body)) },
+            text = { Text(stringResource(R.string.update_dialog_auto_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -113,7 +137,7 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
                         }
                     },
                 ) {
-                    Text(stringResource(R.string.update_dialog_install))
+                    Text(stringResource(R.string.update_dialog_reinstall))
                 }
             },
             dismissButton = {
