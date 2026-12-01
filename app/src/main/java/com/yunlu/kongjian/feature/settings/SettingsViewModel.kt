@@ -23,22 +23,33 @@ class SettingsViewModel @Inject constructor(
     private val extractor: ApkExtractor,
     private val updater: Updater,
     private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
-    private val inspector: com.yunlu.kongjian.data.ApkFileInspector,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
     private val _shizukuStatus = MutableStateFlow(com.yunlu.kongjian.data.shell.ShellStatus.UNAVAILABLE)
     val shizukuStatus: StateFlow<com.yunlu.kongjian.data.shell.ShellStatus> = _shizukuStatus.asStateFlow()
 
-    init {
-        refresh()
-        shizuku.bind { _shizukuStatus.value = com.yunlu.kongjian.data.shell.ShellStatus.READY }
+    /**
+     * Re-evaluates the bridge. Commands go through Shizuku.newProcess, so status
+     * is a plain availability+permission check — there is no connection phase
+     * that could hang.
+     */
+    fun refreshShizuku() {
         _shizukuStatus.value = shizuku.status()
     }
 
-    fun refreshShizuku() {
-        shizuku.bind { _shizukuStatus.value = shizuku.status() }
-        _shizukuStatus.value = shizuku.status()
+    private val _shizukuTest = MutableStateFlow<String?>(null)
+    /** Result text of the last self-test (the `id` a command would run as). */
+    val shizukuTest: StateFlow<String?> = _shizukuTest.asStateFlow()
+
+    /** Runs a throwaway command so the user can see whether it really works. */
+    fun runShizukuSelfTest() {
+        _shizukuTest.value = "检测中…"
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = shizuku.exec("id")
+            _shizukuTest.value = result ?: ("失败：" + (shizuku.errorDetail ?: "未知"))
+            _shizukuStatus.value = shizuku.status()
+        }
     }
 
     /** Ask Shizuku for permission; the Shizuku app shows its own dialog. */
@@ -78,24 +89,14 @@ class SettingsViewModel @Inject constructor(
     private val _lastFailure = MutableStateFlow(updater.lastFailure())
     val lastFailure: StateFlow<String?> = _lastFailure.asStateFlow()
 
-    private val _apkSummary = MutableStateFlow<com.yunlu.kongjian.data.ApkFileSummary?>(null)
-    val apkSummary: StateFlow<com.yunlu.kongjian.data.ApkFileSummary?> = _apkSummary.asStateFlow()
-
-    private val _apkParseFailed = MutableStateFlow(false)
-    val apkParseFailed: StateFlow<Boolean> = _apkParseFailed.asStateFlow()
-
     private val _openDirResult = MutableSharedFlow<OpenDirResult>(extraBufferCapacity = 1)
     val openDirResult: SharedFlow<OpenDirResult> = _openDirResult.asSharedFlow()
 
-    init {
-        refresh()
-    }
-
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
-            val bundles = extractor.listExtracted()
+            val bundles = runCatching { extractor.listExtracted() }.getOrDefault(emptyList())
             val total = bundles.sumOf { dir ->
-                dir.listFiles()?.sumOf { it.length() } ?: 0L
+                runCatching { dir.listFiles()?.sumOf { it.length() } ?: 0L }.getOrDefault(0L)
             }
             _bundleSummary.value = bundles.size to total
             _bundles.value = bundles.map { dir ->
@@ -232,18 +233,23 @@ class SettingsViewModel @Inject constructor(
         _lastFailure.value = null
     }
 
-    /** Parse an APK the user picked from any document provider. */
-    fun parseApk(uri: android.net.Uri, displayName: String?) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val summary = runCatching { inspector.inspect(uri, displayName) }.getOrNull()
-            _apkSummary.value = summary
-            _apkParseFailed.value = summary == null
-        }
+    fun consumeApkSummary() {
+        // kept for binary compatibility with older callers; no state to clear now
     }
 
-    fun consumeApkSummary() {
-        _apkSummary.value = null
-        _apkParseFailed.value = false
+    /**
+     * Position matters: this init must stay at the END of the class body so that
+     * every MutableStateFlow above is already assigned. It used to sit near the
+     * top, and `refresh()` on Dispatchers.IO then wrote to a still-null
+     * `_bundleSummary`, throwing an NPE that crashed the settings screen.
+     */
+    init {
+        refresh()
+        // Shizuku is optional: a missing/denied server must never break settings.
+        runCatching {
+            shizuku.bind { _shizukuStatus.value = com.yunlu.kongjian.data.shell.ShellStatus.READY }
+            _shizukuStatus.value = shizuku.status()
+        }
     }
 }
 

@@ -14,8 +14,8 @@ android {
         applicationId = "com.yunlu.kongjian"
         minSdk = 24
         targetSdk = 35
-        versionCode = 30008
-        versionName = "3.0.0.008"
+        versionCode = 30015
+        versionName = "3.0.2.000"
     }
 
     buildTypes {
@@ -87,4 +87,7 @@ dependencies {
     // Shizuku (optional enhanced operations: freeze / force-stop / silent install)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    // Periodic background update check (~12h), survives process death.
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

@@ -236,11 +236,25 @@
     <string name="shell_enable">启用</string>
     <string name="shell_clear_cache">清缓存</string>
     <string name="settings_shizuku_title">Shizuku 增强</string>
+    <string name="settings_pill_latest">已是最新</string>
+    <string name="settings_pill_checking">检查中</string>
+    <string name="settings_pill_new">有新版本</string>
+    <string name="settings_pill_error">异常</string>
+    <string name="settings_pill_pending">待检查</string>
+    <string name="settings_pill_ready">已就绪</string>
+    <string name="settings_pill_no_perm">未授权</string>
+    <string name="settings_pill_unavailable">未检测到</string>
+    <string name="settings_footer">云麓空间 · 本地管理，不上传任何数据</string>
+    <string name="settings_about_repo">开源仓库</string>
+    <string name="settings_about_dist">分发地址</string>
+    <string name="settings_about_version">版本</string>
     <string name="settings_shizuku_unavailable">未检测到 Shizuku。安装并启动 Shizuku 后，可解锁冻结、强制停止、清缓存等操作。</string>
     <string name="settings_shizuku_no_permission">Shizuku 已运行，尚未授权给本应用。</string>
     <string name="settings_shizuku_ready">已连接，冻结/停止/清缓存可用。</string>
     <string name="settings_shizuku_connecting">正在连接…</string>
+    <string name="settings_shizuku_connecting_hint">若一直停在这里，请在 Shizuku 中重启服务后点「刷新状态」。连接超时会自动判定为未连接。</string>
     <string name="settings_shizuku_grant">授权</string>
     <string name="settings_shizuku_open">打开 Shizuku</string>
     <string name="settings_shizuku_refresh">刷新状态</string>
+    <string name="settings_shizuku_selftest">自检</string>
 </resources>

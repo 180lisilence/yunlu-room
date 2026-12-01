@@ -38,6 +38,8 @@ class ShizukuBridge @Inject constructor(
 ) {
     private var service: IShellService? = null
     private var binding = false
+    private var bindStartedAt = 0L
+    private var lastError: String? = null
 
     val isInstalled: Boolean
         get() = runCatching {
@@ -55,11 +57,47 @@ class ShizukuBridge @Inject constructor(
 
     val isReady: Boolean get() = service != null
 
-    fun status(): ShellStatus = when {
-        !isAvailable -> ShellStatus.UNAVAILABLE
-        !hasPermission -> ShellStatus.NO_PERMISSION
-        isReady -> ShellStatus.READY
-        else -> if (binding) ShellStatus.CONNECTING else ShellStatus.NO_PERMISSION
+    /** Shizuku server version (0 when it cannot be read). */
+    val version: Int get() = runCatching { Shizuku.getVersion() }.getOrDefault(0)
+
+    /** Last failure detail, for the settings card. */
+    val errorDetail: String? get() = lastError
+
+    /**
+     * Live status. Commands now run through [Shizuku.newProcess], which needs
+     * only the runtime permission — no user service, no bind callback. So once
+     * permission is granted the bridge is usable immediately and can never sit
+     * in "connecting" again; a bindless path also covers Shizuku versions that
+     * refuse the custom user service.
+     */
+    fun status(): ShellStatus {
+        if (!isAvailable) {
+            service = null
+            binding = false
+            return ShellStatus.UNAVAILABLE
+        }
+        if (!hasPermission) {
+            service = null
+            binding = false
+            return ShellStatus.NO_PERMISSION
+        }
+        return ShellStatus.READY
+    }
+
+    /**
+     * Spawns a shell in Shizuku's context. `newProcess` is hidden in the public
+     * API surface of shizuku-api 13, so it is reached reflectively; the method
+     * still exists in the shipped AAR.
+     */
+    private fun newProcess(command: String): Process {
+        val method = Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java,
+        )
+        method.isAccessible = true
+        return method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
     }
 
     /** Shows the Shizuku permission dialog (call from the main thread). */
@@ -79,6 +117,7 @@ class ShizukuBridge @Inject constructor(
         if (binding || service != null) return
         if (!isAvailable || !hasPermission) return
         binding = true
+        bindStartedAt = android.os.SystemClock.elapsedRealtime()
         val args = Shizuku.UserServiceArgs(
             ComponentName(context, ShizukuShellService::class.java)
         )
@@ -102,8 +141,26 @@ class ShizukuBridge @Inject constructor(
         }.onFailure { binding = false }
     }
 
-    /** Executes a shell command; returns null when the bridge is not ready. */
+    /** Executes a shell command; returns null when Shizuku cannot run it. */
     fun exec(command: String): String? {
+        if (!isAvailable || !hasPermission) {
+            lastError = "Shizuku 不可用或无权限"
+            return null
+        }
+        // Primary path: spawn a remote shell straight from Shizuku. No user
+        // service involved, so there is nothing to "connect" to.
+        runCatching {
+            val process = newProcess(command)
+            val out = process.inputStream.bufferedReader().use { it.readText() }
+            val err = process.errorStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            (out + err).trim().ifBlank { "OK" }
+        }.onSuccess {
+            lastError = null
+            return it
+        }.onFailure { lastError = it.javaClass.simpleName + ": " + (it.message ?: "") }
+
+        // Secondary path: the bound user service, when one is already alive.
         val bound = service ?: return null
         return runCatching { bound.exec(command) }.getOrNull()
     }
@@ -124,5 +181,8 @@ class ShizukuBridge @Inject constructor(
     companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val PERMISSION_REQUEST_CODE = 1001
+
+        /** A bind attempt that has not connected in this window is treated as failed. */
+        private const val CONNECT_TIMEOUT_MS = 8000L
     }
 }

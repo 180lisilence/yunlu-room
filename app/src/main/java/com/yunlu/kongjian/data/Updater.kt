@@ -33,6 +33,10 @@ data class UpdateInfo(
     val critical: Boolean = false,
     /** Alternative base URLs for the same APK, tried when the main host fails. */
     val mirrors: List<String> = emptyList(),
+    /** One-line highlight shown at the top of the prompt (manifest `banner`). */
+    val banner: String = "",
+    /** True when the server revoked our current build and demands this one. */
+    val revoked: Boolean = false,
 )
 
 /** Raised when a download is blocked by the "Wi-Fi only" preference. */
@@ -114,11 +118,17 @@ class Updater @Inject constructor(
             val json = JSONObject(loadManifest(force))
             val remoteCode = json.optInt("versionCode", 0)
             if (remoteCode in 1..BuildConfig.VERSION_CODE) return@runCatching null
-            if (remoteCode > 0 && remoteCode == ignoredVersionCode) return@runCatching null
+
+            // Server-side revocation: our build is listed in `revoked`, so the
+            // offer becomes mandatory and the skip flag is ignored.
+            val revoked = isOurBuildRevoked(json)
+            if (!revoked && remoteCode > 0 && remoteCode == ignoredVersionCode) {
+                return@runCatching null
+            }
 
             // Staged rollout: only the first N% of installs see this build.
             // Mandatory builds ignore the gate; rollout <= 0 or >= 100 means all.
-            val critical = json.optBoolean("critical", false)
+            val critical = json.optBoolean("critical", false) || revoked
             val rollout = json.optInt("rollout", 100)
             if (!critical && rollout in 1..99 && rolloutBucket() >= rollout) {
                 return@runCatching null
@@ -155,8 +165,19 @@ class Updater @Inject constructor(
                 sha256 = json.optString("sha256").trim().lowercase(),
                 critical = critical,
                 mirrors = mirrors,
+                banner = json.optString("banner").trim(),
+                revoked = revoked,
             ).also { rememberHistory(it) }
         }
+    }
+
+    /** True when the manifest lists our own versionCode under `revoked`. */
+    private fun isOurBuildRevoked(json: JSONObject): Boolean {
+        val arr = json.optJSONArray("revoked") ?: return false
+        for (i in 0 until arr.length()) {
+            if (arr.optInt(i, -1) == BuildConfig.VERSION_CODE) return true
+        }
+        return false
     }
 
     /** Reads the manifest for the current channel, with a 30-minute cache. */
