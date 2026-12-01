@@ -30,7 +30,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
-import com.yunlu.kongjian.feature.applist.AppListScreen
+import com.yunlu.kongjian.feature.home.HomeShell
 import com.yunlu.kongjian.feature.settings.SettingsScreen
 import com.yunlu.kongjian.feature.storage.StorageScreen
 import com.yunlu.kongjian.ui.theme.AppManagerTheme
@@ -47,14 +47,26 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val navController = rememberNavController()
-                        NavHost(navController = navController, startDestination = "list") {
-                            composable("list") {
-                                AppListScreen(
+                        NavHost(navController = navController, startDestination = "home") {
+                            composable("home") {
+                                HomeShell(
                                     // Package names are [a-zA-Z0-9_.] only, so they
                                     // are safe to embed directly in a route.
                                     onAppClick = { pkg -> navController.navigate("detail/$pkg") },
                                     onOpenSettings = { navController.navigate("settings") },
                                     onOpenStorage = { navController.navigate("storage") },
+                                    onOpenSite = {
+                                        runCatching {
+                                            startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse(
+                                                        "https://lizyi.asia/yunlu/site"
+                                                    ),
+                                                )
+                                            )
+                                        }
+                                    },
                                 )
                             }
                             composable(
