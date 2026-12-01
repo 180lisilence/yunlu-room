@@ -437,6 +437,39 @@ class AppRepository @Inject constructor(
         result
     }
 
+    /**
+     * Aggregated foreground time and launch counts over the last [days] days,
+     * keyed by package name. Used by the weekly usage report.
+     */
+    suspend fun queryUsageSince(days: Int): Map<String, UsageInfo> = withContext(Dispatchers.IO) {
+        if (!hasUsageStatsPermission()) return@withContext emptyMap()
+        val usm = context.getSystemService(UsageStatsManager::class.java)
+            ?: return@withContext emptyMap()
+        val endTime = System.currentTimeMillis()
+        val startTime = endTime - days.toLong() * 24 * 60 * 60 * 1000
+        val stats = runCatching {
+            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startTime, endTime)
+        }.getOrNull().orEmpty()
+        val merged = HashMap<String, UsageInfo>()
+        stats.filter { !it.packageName.isNullOrBlank() }.forEach { s ->
+            val launch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching {
+                    s.javaClass.getMethod("getAppLaunchCount").invoke(s) as? Int
+                }.getOrNull() ?: 0
+            } else {
+                0
+            }
+            val prev = merged[s.packageName]
+            merged[s.packageName] = UsageInfo(
+                lastUsedTime = maxOf(prev?.lastUsedTime ?: 0L, s.lastTimeUsed),
+                totalForegroundMs = (prev?.totalForegroundMs ?: 0L) + s.totalTimeInForeground,
+                launchCount = (prev?.launchCount ?: 0) + launch,
+                hasData = true,
+            )
+        }
+        merged
+    }
+
     // ---------------------------------------------------------------- actions
 
     /**

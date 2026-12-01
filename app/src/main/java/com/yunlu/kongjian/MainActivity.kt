@@ -33,6 +33,7 @@ import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
 import com.yunlu.kongjian.feature.home.HomeShell
 import com.yunlu.kongjian.feature.settings.SettingsScreen
 import com.yunlu.kongjian.feature.storage.StorageScreen
+import com.yunlu.kongjian.feature.usage.UsageScreen
 import com.yunlu.kongjian.ui.theme.AppManagerTheme
 import com.yunlu.kongjian.ui.update.AppUpdateDialog
 import dagger.hilt.android.AndroidEntryPoint
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
                                     onAppClick = { pkg -> navController.navigate("detail/$pkg") },
                                     onOpenSettings = { navController.navigate("settings") },
                                     onOpenStorage = { navController.navigate("storage") },
+                                    onOpenUsage = { navController.navigate("usage") },
                                     onOpenSite = {
                                         runCatching {
                                             startActivity(
@@ -82,6 +84,9 @@ class MainActivity : ComponentActivity() {
                             }
                             composable("storage") {
                                 StorageScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("usage") {
+                                UsageScreen(onBack = { navController.popBackStack() })
                             }
                         }
                         AppUpdateDialog()

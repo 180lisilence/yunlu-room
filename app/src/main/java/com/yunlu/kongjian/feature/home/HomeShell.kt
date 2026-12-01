@@ -51,6 +51,7 @@ fun HomeShell(
     onAppClick: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
+    onOpenUsage: () -> Unit,
     onOpenSite: () -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -72,6 +73,7 @@ fun HomeShell(
                 else -> ProfileScreen(
                     onOpenSettings = onOpenSettings,
                     onOpenStorage = onOpenStorage,
+                    onOpenUsage = onOpenUsage,
                     onOpenSite = onOpenSite,
                 )
             }

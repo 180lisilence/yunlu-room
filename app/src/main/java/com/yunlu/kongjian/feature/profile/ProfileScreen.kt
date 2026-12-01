@@ -33,6 +33,7 @@ import com.yunlu.kongjian.R
 fun ProfileScreen(
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
+    onOpenUsage: () -> Unit,
     onOpenSite: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -65,7 +66,10 @@ fun ProfileScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(
-                    painter = painterResource(id = R.mipmap.ic_launcher),
+                    // mipmap/ic_launcher is an adaptive-icon XML on API 26+, which
+                    // painterResource cannot decode; the rasterised copy lives in
+                    // drawable-nodpi for display purposes only.
+                    painter = painterResource(id = R.drawable.ic_logo),
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
                 )
@@ -100,6 +104,8 @@ fun ProfileScreen(
                 ProfileRow(title = "设置", subtitle = "更新、Shizuku、外观、存储、关于", onClick = onOpenSettings)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 ProfileRow(title = "存储概览", subtitle = "设备空间构成与应用占用排行", onClick = onOpenStorage)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                ProfileRow(title = "使用周报", subtitle = "近 7 天各应用前台时长与启动次数", onClick = onOpenUsage)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 ProfileRow(title = "官方网站", subtitle = "lizyi.asia/yunlu/site", onClick = onOpenSite)
             }
