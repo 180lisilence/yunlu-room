@@ -63,10 +63,10 @@
     <string name="extract_zip_saved">已导出为 ZIP 压缩包</string>
     <string name="extract_zip_failed">导出失败：%1$s</string>
     <string name="detail_section_signature">签名信息</string>
-    <string name="detail_signature_subject">证书主体</string>
-    <string name="detail_signature_sha256">SHA-256</string>
-    <string name="detail_signature_sha1">SHA-1</string>
-    <string name="detail_signature_validity">有效期</string>
+    <string name="detail_signature_subject">谁签的这个包</string>
+    <string name="detail_signature_sha256">包的真实指纹（SHA-256，用来核对有没有被改过）</string>
+    <string name="detail_signature_sha1">旧版指纹（SHA-1，老系统兼容用）</string>
+    <string name="detail_signature_validity">签名有效期</string>
     <string name="detail_no_signature">无法读取签名信息（可能被系统保护）</string>
     <string name="extract_list_header">已提取文件</string>
     <string name="extract_path_label">保存位置（应用私有目录）</string>

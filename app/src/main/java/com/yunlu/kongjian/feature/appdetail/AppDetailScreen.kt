@@ -626,7 +626,7 @@ private fun DetailContent(
                     )
                     InfoRow(
                         stringResource(R.string.detail_field_installer),
-                        detail.installerPackage ?: "-",
+                        com.yunlu.kongjian.data.PlainWords.installer(detail.installerPackage),
                     )
                     InfoRow(
                         stringResource(R.string.detail_field_apk_size),
@@ -634,8 +634,7 @@ private fun DetailContent(
                     )
                     InfoRow(
                         stringResource(R.string.detail_field_source_path),
-                        detail.sourceDir,
-                        monospace = true,
+                        com.yunlu.kongjian.data.PlainWords.installPath(detail.sourceDir),
                     )
                 }
             }
@@ -660,7 +659,7 @@ private fun DetailContent(
                         detail.signatures.forEach { signature ->
                             InfoRow(
                                 stringResource(R.string.detail_signature_subject),
-                                signature.subject,
+                                com.yunlu.kongjian.data.PlainWords.certificate(signature.subject),
                             )
                             InfoRow(
                                 stringResource(R.string.detail_signature_sha256),
@@ -674,7 +673,8 @@ private fun DetailContent(
                             )
                             InfoRow(
                                 stringResource(R.string.detail_signature_validity),
-                                "${formatDateTime(signature.validFrom)} ~ ${formatDateTime(signature.validTo)}",
+                                "自 ${formatDateTime(signature.validFrom)} 起，" +
+                                    "至 ${formatDateTime(signature.validTo)} 到期",
                             )
                             Spacer(Modifier.height(6.dp))
                         }
@@ -765,12 +765,19 @@ private fun PermissionRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = permission.name.removePrefix("android.permission."),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 2,
+                text = com.yunlu.kongjian.data.PlainWords.permission(permission.name),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val hint = com.yunlu.kongjian.data.PlainWords.permissionHint(permission.name)
+            if (hint.isNotEmpty()) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         SuggestionChip(
