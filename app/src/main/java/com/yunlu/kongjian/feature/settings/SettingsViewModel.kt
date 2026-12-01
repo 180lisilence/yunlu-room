@@ -131,6 +131,32 @@ class SettingsViewModel @Inject constructor(
     /** Install an already-extracted APK via the system installer. */
     fun buildInstallIntent(dir: java.io.File): Intent? = extractor.buildInstallIntent(dir)
 
+    private val _silentState = MutableStateFlow<String?>(null)
+    /** Progress / result of a silent install through Shizuku. */
+    val silentState: StateFlow<String?> = _silentState.asStateFlow()
+
+    /**
+     * Installs an extracted APK in place through Shizuku, skipping the system
+     * installer dialog. Falls back to nothing when Shizuku is not ready.
+     */
+    fun silentInstallApk(file: java.io.File) {
+        if (_shizukuStatus.value != com.yunlu.kongjian.data.shell.ShellStatus.READY) {
+            _silentState.value = "需要 Shizuku 已就绪"
+            return
+        }
+        _silentState.value = "准备中…"
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = shizuku.silentInstall(file) { percent ->
+                _silentState.value = "上传 $percent%"
+            }
+            _silentState.value = result
+        }
+    }
+
+    fun clearSilentState() {
+        _silentState.value = null
+    }
+
     /** Delete one extracted bundle. */
     fun deleteBundle(dir: java.io.File) {
         viewModelScope.launch(Dispatchers.IO) {

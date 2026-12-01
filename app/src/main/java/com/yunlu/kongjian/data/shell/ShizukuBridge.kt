@@ -167,6 +167,55 @@ class ShizukuBridge @Inject constructor(
 
     // ---------------------------------------------------------- app operations
 
+    /**
+     * Installs an APK without the system installer UI.
+     *
+     * The shell runs as uid 2000 and cannot read app-private storage, so the
+     * archive is base64-encoded, pushed to `/data/local/tmp` in chunks that stay
+     * well under ARG_MAX, decoded there, installed with `pm install`, then wiped.
+     * Returns the `pm` output ("Success" on success) or an error string.
+     */
+    fun silentInstall(apk: java.io.File, onProgress: ((Int) -> Unit)? = null): String {
+        if (!isAvailable || !hasPermission) return "ERR: Shizuku 不可用或无权限"
+        val bytes = runCatching { apk.readBytes() }.getOrElse {
+            return "ERR: 读取安装包失败 ${it.message}"
+        }
+        val b64 = android.util.Base64.encodeToString(
+            bytes, android.util.Base64.NO_WRAP
+        )
+        val tmpB64 = "/data/local/tmp/yunlu_install.b64"
+        val tmpApk = "/data/local/tmp/yunlu_install.apk"
+        exec("rm -f $tmpB64 $tmpApk") ?: return "ERR: 无法写入临时目录"
+
+        // 256KB per command keeps every write comfortably inside ARG_MAX.
+        val chunk = 256 * 1024
+        var offset = 0
+        var round = 0
+        while (offset < b64.length) {
+            val piece = b64.substring(offset, minOf(offset + chunk, b64.length))
+            val result = exec("printf '%s' '$piece' >> $tmpB64")
+                ?: return "ERR: 分块写入失败（第 ${round + 1} 段）"
+            if (result.contains("ERR", ignoreCase = true) && !result.contains("OK")) {
+                // printf never fails on its own; treat unexpected text as abort
+                runCatching { exec("rm -f $tmpB64 $tmpApk") }
+                return "ERR: $result"
+            }
+            offset += piece.length
+            round++
+            onProgress?.invoke((offset * 100) / b64.length)
+        }
+
+        val decode = exec("base64 -d $tmpB64 > $tmpApk && ls -l $tmpApk")
+            ?: return "ERR: 解码失败"
+        if (!decode.contains(tmpApk)) {
+            runCatching { exec("rm -f $tmpB64 $tmpApk") }
+            return "ERR: $decode"
+        }
+        val install = exec("pm install -r -d $tmpApk") ?: "ERR: pm install 无响应"
+        runCatching { exec("rm -f $tmpB64 $tmpApk") }
+        return install
+    }
+
     fun forceStop(packageName: String): String? = exec("am force-stop $packageName")
 
     fun setEnabled(packageName: String, enabled: Boolean): String? =

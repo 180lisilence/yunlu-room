@@ -84,6 +84,7 @@ fun SettingsScreen(
     val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     val shizukuTest by viewModel.shizukuTest.collectAsStateWithLifecycle()
     val apkSummary by viewModel.apkSummary.collectAsStateWithLifecycle()
+    val silentState by viewModel.silentState.collectAsStateWithLifecycle()
     val apkFailed by viewModel.apkFailed.collectAsStateWithLifecycle()
     // Registered once at the top of the composition; the picker itself only
     // launches on tap, so nothing here runs during the first frame.
@@ -419,6 +420,7 @@ fun SettingsScreen(
 
                 // ---- 05 storage ---------------------------------------
                 val (count, bytes) = summary
+                val silent = silentState
                 Panel(
                     index = "05",
                     tag = "STORAGE",
@@ -447,6 +449,10 @@ fun SettingsScreen(
                         TextButton(onClick = { viewModel.openExtractDir() }) {
                             Text(stringResource(R.string.settings_open_extract_dir))
                         }
+                    }
+                    if (silent != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Toast(silent)
                     }
                     if (count > 0) {
                         TextButton(onClick = { viewModel.clearExtracted() }) {
@@ -662,6 +668,17 @@ fun SettingsScreen(
             },
             dismissButton = {
                 Row {
+                    if (shizukuStatus == ShellStatus.READY) {
+                        TextButton(
+                            onClick = {
+                                val apk = sheetItem.info?.apkFile
+                                    ?: sheetItem.dir.listFiles()
+                                        ?.firstOrNull { it.name.endsWith(".apk", true) }
+                                if (apk != null) viewModel.silentInstallApk(apk)
+                                bundleSheet = null
+                            },
+                        ) { Text(stringResource(R.string.extracted_detail_silent)) }
+                    }
                     TextButton(
                         onClick = {
                             viewModel.deleteBundle(sheetItem.dir)

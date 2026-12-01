@@ -215,6 +215,7 @@
     <string name="extracted_detail_time">导出时间</string>
     <string name="extracted_detail_sign">签名 SHA-256</string>
     <string name="extracted_detail_install">安装此包</string>
+    <string name="extracted_detail_silent">静默安装</string>
     <string name="extracted_detail_delete">删除</string>
     <string name="extracted_deleted">已删除该提取包</string>
     <string name="theme_mode_title">深色模式</string>
