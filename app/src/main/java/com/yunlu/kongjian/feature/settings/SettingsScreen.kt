@@ -544,14 +544,14 @@ fun SettingsScreen(
                     MonoKeyValue("更新地址", "lizyi.asia/yunlu")
                     MonoKeyValue("源码", "github.com/180lisilence")
                     Hairline()
-                    MonoKeyValue("官网", "lizyi.asia/yunlu/site")
+                    MonoKeyValue("官网", "180lisilence.github.io/yunlu-room")
                     TextButton(
                         onClick = {
                             runCatching {
                                 context.startActivity(
                                     Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://lizyi.asia/yunlu/site/"),
+                                        Uri.parse("https://180lisilence.github.io/yunlu-room/"),
                                     )
                                 )
                             }

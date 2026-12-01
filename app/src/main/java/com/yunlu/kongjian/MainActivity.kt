@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
                                                 Intent(
                                                     Intent.ACTION_VIEW,
                                                     android.net.Uri.parse(
-                                                        "https://lizyi.asia/yunlu/site"
+                                                        "https://180lisilence.github.io/yunlu-room"
                                                     ),
                                                 )
                                             )
