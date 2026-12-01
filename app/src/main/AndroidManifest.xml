@@ -26,6 +26,14 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
+      Foreground download service: keeps the update download alive and visible
+      in the notification shade while the app is backgrounded.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
       V3 B2: read app usage statistics (last used / foreground time / launch
       count) for the "which apps should I clean" view. This is a special,
       non-runtime permission granted via Settings > Special app access >
@@ -97,6 +105,12 @@
             android:name=".data.shell.ShizukuShellService"
             android:exported="false"
             android:process=":shizuku_shell" />
+
+        <!-- Foreground downloader for in-app updates. -->
+        <service
+            android:name=".data.download.UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
     </application>
 

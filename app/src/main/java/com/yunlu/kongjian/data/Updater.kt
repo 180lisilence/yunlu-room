@@ -29,6 +29,10 @@ data class UpdateInfo(
     val apkUrl: String,
     val sizeBytes: Long,
     val sha256: String = "",
+    /** Manifest marked this build as mandatory: no "later" / "skip" escape. */
+    val critical: Boolean = false,
+    /** Alternative base URLs for the same APK, tried when the main host fails. */
+    val mirrors: List<String> = emptyList(),
 )
 
 /** Raised when a download is blocked by the "Wi-Fi only" preference. */
@@ -112,6 +116,14 @@ class Updater @Inject constructor(
             if (remoteCode in 1..BuildConfig.VERSION_CODE) return@runCatching null
             if (remoteCode > 0 && remoteCode == ignoredVersionCode) return@runCatching null
 
+            // Staged rollout: only the first N% of installs see this build.
+            // Mandatory builds ignore the gate; rollout <= 0 or >= 100 means all.
+            val critical = json.optBoolean("critical", false)
+            val rollout = json.optInt("rollout", 100)
+            if (!critical && rollout in 1..99 && rolloutBucket() >= rollout) {
+                return@runCatching null
+            }
+
             val versionName = json.optString("versionName").ifBlank { "unknown" }
             if (remoteCode == 0 &&
                 compareVersion(versionName, BuildConfig.VERSION_NAME) <= 0
@@ -123,6 +135,17 @@ class Updater @Inject constructor(
             if (apkName.isBlank()) return@runCatching null
             val apkUrl = if (apkName.startsWith("http")) apkName else MANIFEST_DIR + apkName
             val notes = json.optString("note").ifBlank { json.optString("notes") }
+            val mirrors = buildList {
+                val arr = json.optJSONArray("mirror")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val base = arr.optString(i).trim().trimEnd('/')
+                        if (base.isNotBlank()) add("$base/$apkName")
+                    }
+                }
+                // Built-in fallbacks: the same file under the /yunlu2/ path alias.
+                MIRROR_DIRS.forEach { base -> add(base + apkName) }
+            }.distinct().filter { it != apkUrl }
             UpdateInfo(
                 versionCode = remoteCode,
                 versionName = versionName,
@@ -130,6 +153,8 @@ class Updater @Inject constructor(
                 apkUrl = apkUrl,
                 sizeBytes = json.optLong("size", 0L),
                 sha256 = json.optString("sha256").trim().lowercase(),
+                critical = critical,
+                mirrors = mirrors,
             ).also { rememberHistory(it) }
         }
     }
@@ -141,18 +166,27 @@ class Updater @Inject constructor(
             val cached = prefs.getString(KEY_CACHE_JSON, null)
             if (cached != null && System.currentTimeMillis() - cachedAt < CACHE_MS) return cached
         }
-        val body = if (channel == "beta") {
-            // Beta channel may not exist yet; fall back to the stable manifest.
-            runCatching { httpGet(MANIFEST_DIR + "version-beta.json") }
-                .getOrElse { httpGet(MANIFEST_URL) }
-        } else {
-            httpGet(MANIFEST_URL)
+        val name = if (channel == "beta") "version-beta.json" else "version.json"
+        val candidates = MIRROR_DIRS.map { it + name }
+        var body: String? = null
+        var lastError: Throwable? = null
+        for (url in candidates) {
+            try {
+                val text = httpGet(url)
+                if (text.isNotBlank()) {
+                    body = text
+                    break
+                }
+            } catch (e: Throwable) {
+                lastError = e
+            }
         }
+        val raw = body ?: throw (lastError ?: IllegalStateException("无法访问更新服务"))
         prefs.edit()
-            .putString(KEY_CACHE_JSON, body)
+            .putString(KEY_CACHE_JSON, raw)
             .putLong(KEY_CACHE_TIME, System.currentTimeMillis())
             .apply()
-        return body
+        return raw
     }
 
     /**
@@ -184,30 +218,36 @@ class Updater @Inject constructor(
             if (info.sizeBytes > 0 && part.length() > info.sizeBytes) part.delete()
 
             var lastError: Throwable? = null
-            repeat(MAX_RETRIES) { attempt ->
-                try {
-                    fetchTo(info, part, onProgress)
-                    val lengthOk = info.sizeBytes <= 0 || part.length() == info.sizeBytes
-                    if (!lengthOk) error("下载不完整：${part.length()}/${info.sizeBytes} 字节")
-                    if (info.sha256.isNotBlank()) {
-                        val actual = sha256(part)
-                        if (!actual.equals(info.sha256, ignoreCase = true)) {
-                            // Corrupted/old partial: start over once, then fail.
-                            part.delete()
-                            if (attempt < MAX_RETRIES - 1) error("校验不通过，将重新下载")
-                            error("安装包校验失败（sha256 不一致）")
+            for (url in (listOf(info.apkUrl) + info.mirrors).distinct()) {
+                repeat(MAX_RETRIES) { attempt ->
+                    try {
+                        fetchTo(url, info.sizeBytes, part, onProgress)
+                        val lengthOk = info.sizeBytes <= 0 || part.length() == info.sizeBytes
+                        if (!lengthOk) error("下载不完整：${part.length()}/${info.sizeBytes} 字节")
+                        if (info.sha256.isNotBlank()) {
+                            val actual = sha256(part)
+                            if (!actual.equals(info.sha256, ignoreCase = true)) {
+                                // Corrupted/old partial: start over once, then fail.
+                                part.delete()
+                                if (attempt < MAX_RETRIES - 1) error("校验不通过，将重新下载")
+                                error("安装包校验失败（sha256 不一致）")
+                            }
                         }
+                        if (!part.renameTo(target)) {
+                            part.copyTo(target, overwrite = true); part.delete()
+                        }
+                        onProgress(100)
+                        return@withContext target
+                    } catch (e: Throwable) {
+                        lastError = e
                     }
-                    if (!part.renameTo(target)) {
-                        part.copyTo(target, overwrite = true); part.delete()
-                    }
-                    onProgress(100)
-                    return@withContext target
-                } catch (e: Throwable) {
-                    lastError = e
                 }
+                // Switching mirror: a partial fetched from another host is useless.
+                if (part.exists()) part.delete()
             }
-            throw lastError ?: IllegalStateException("下载失败")
+            val failure = lastError ?: IllegalStateException("下载失败")
+            recordFailure(info.versionName, failure)
+            throw failure
         }
 
     fun installIntent(apk: File): Intent {
@@ -231,6 +271,34 @@ class Updater @Inject constructor(
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** Stable 0..99 bucket per install, used by staged rollouts. */
+    private fun rolloutBucket(): Int {
+        val stored = prefs.getInt(KEY_ROLLOUT_BUCKET, -1)
+        if (stored in 0..99) return stored
+        val fresh = (0..99).random()
+        prefs.edit().putInt(KEY_ROLLOUT_BUCKET, fresh).apply()
+        return fresh
+    }
+
+    /** Last download failure, as "时间 · 版本 · 原因", for the settings diagnostics card. */
+    fun lastFailure(): String? = prefs.getString(KEY_LAST_ERROR, null)
+
+    fun clearFailure() {
+        prefs.edit().remove(KEY_LAST_ERROR).apply()
+    }
+
+    /** Records why a download/install attempt failed, keeping only the newest entry. */
+    fun recordFailure(versionName: String, error: Throwable) {
+        val stamp = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date())
+        val reason = (error.message ?: error.javaClass.simpleName).take(160)
+        prefs.edit().putString(KEY_LAST_ERROR, "$stamp · v$versionName · $reason").apply()
+    }
+
+    fun recordInstallBlocked(versionName: String) {
+        recordFailure(versionName, IllegalStateException("未授权安装未知来源应用"))
+    }
+
     // ---------------------------------------------------------------- internals
 
     private fun isComplete(file: File, info: UpdateInfo): Boolean {
@@ -241,9 +309,14 @@ class Updater @Inject constructor(
     }
 
     /** One HTTP attempt that appends to [part] using a Range request when possible. */
-    private fun fetchTo(info: UpdateInfo, part: File, onProgress: (Int) -> Unit) {
+    private fun fetchTo(
+        url: String,
+        sizeBytes: Long,
+        part: File,
+        onProgress: (Int) -> Unit,
+    ) {
         val existing = if (part.exists()) part.length() else 0L
-        val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 30000
             instanceFollowRedirects = true
@@ -261,7 +334,7 @@ class Updater @Inject constructor(
             if (!append && part.exists()) part.delete()
 
             val total = when {
-                info.sizeBytes > 0 -> info.sizeBytes
+                sizeBytes > 0 -> sizeBytes
                 conn.contentLengthLong > 0 -> (if (append) existing else 0L) + conn.contentLengthLong
                 else -> 0L
             }
@@ -333,6 +406,13 @@ class Updater @Inject constructor(
     companion object {
         const val MANIFEST_DIR = "https://lizyi.asia/yunlu/"
         const val MANIFEST_URL = MANIFEST_DIR + "version.json"
+
+        /**
+         * Base URLs tried in order for both the manifest and the APK. The second
+         * entry is the same file served through the /yunlu2/ nginx path alias, so
+         * a broken path rule or a partially failed deploy still resolves.
+         */
+        val MIRROR_DIRS = listOf(MANIFEST_DIR, "https://lizyi.asia/yunlu2/")
         private const val PREFS = "yunlu_update_prefs"
         private const val KEY_IGNORED = "ignored_version_code"
         private const val KEY_WIFI_ONLY = "wifi_only"
@@ -340,6 +420,8 @@ class Updater @Inject constructor(
         private const val KEY_HISTORY = "update_history"
         private const val KEY_CACHE_JSON = "manifest_cache"
         private const val KEY_CACHE_TIME = "manifest_cache_time"
+        private const val KEY_LAST_ERROR = "last_error"
+        private const val KEY_ROLLOUT_BUCKET = "rollout_bucket"
         private const val MAX_RETRIES = 3
         private const val CACHE_MS = 30L * 60 * 1000
         private const val APK_HEADROOM = 20L * 1024 * 1024

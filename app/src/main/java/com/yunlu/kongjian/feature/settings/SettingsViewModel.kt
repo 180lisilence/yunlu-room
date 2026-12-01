@@ -23,6 +23,7 @@ class SettingsViewModel @Inject constructor(
     private val extractor: ApkExtractor,
     private val updater: Updater,
     private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
+    private val inspector: com.yunlu.kongjian.data.ApkFileInspector,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
@@ -73,6 +74,15 @@ class SettingsViewModel @Inject constructor(
 
     private val _history = MutableStateFlow(updater.updateHistory())
     val updateHistory: StateFlow<List<String>> = _history.asStateFlow()
+
+    private val _lastFailure = MutableStateFlow(updater.lastFailure())
+    val lastFailure: StateFlow<String?> = _lastFailure.asStateFlow()
+
+    private val _apkSummary = MutableStateFlow<com.yunlu.kongjian.data.ApkFileSummary?>(null)
+    val apkSummary: StateFlow<com.yunlu.kongjian.data.ApkFileSummary?> = _apkSummary.asStateFlow()
+
+    private val _apkParseFailed = MutableStateFlow(false)
+    val apkParseFailed: StateFlow<Boolean> = _apkParseFailed.asStateFlow()
 
     private val _openDirResult = MutableSharedFlow<OpenDirResult>(extraBufferCapacity = 1)
     val openDirResult: SharedFlow<OpenDirResult> = _openDirResult.asSharedFlow()
@@ -214,6 +224,26 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshHistory() {
         _history.value = updater.updateHistory()
+        _lastFailure.value = updater.lastFailure()
+    }
+
+    fun clearLastFailure() {
+        updater.clearFailure()
+        _lastFailure.value = null
+    }
+
+    /** Parse an APK the user picked from any document provider. */
+    fun parseApk(uri: android.net.Uri, displayName: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val summary = runCatching { inspector.inspect(uri, displayName) }.getOrNull()
+            _apkSummary.value = summary
+            _apkParseFailed.value = summary == null
+        }
+    }
+
+    fun consumeApkSummary() {
+        _apkSummary.value = null
+        _apkParseFailed.value = false
     }
 }
 

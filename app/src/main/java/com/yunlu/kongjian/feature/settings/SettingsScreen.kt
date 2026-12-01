@@ -62,8 +62,18 @@ fun SettingsScreen(
     val betaChannel by viewModel.betaChannel.collectAsStateWithLifecycle()
     val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     val history by viewModel.updateHistory.collectAsStateWithLifecycle()
+    val lastFailure by viewModel.lastFailure.collectAsStateWithLifecycle()
+    val apkSummary by viewModel.apkSummary.collectAsStateWithLifecycle()
+    val apkParseFailed by viewModel.apkParseFailed.collectAsStateWithLifecycle()
     val bundles by viewModel.bundles.collectAsStateWithLifecycle()
     var bundleSheet by remember { mutableStateOf<ExtractedBundleItem?>(null) }
+
+    // Pick any APK from any document provider and read its metadata without installing.
+    val apkPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.parseApk(uri, null)
+    }
     var themeMode by remember { mutableStateOf(com.yunlu.kongjian.core.util.UiPrefs.themeMode) }
 
     LaunchedEffect(cleared) {
@@ -334,6 +344,45 @@ fun SettingsScreen(
                                 text = "· $entry",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                        }
+                    }
+                    if (lastFailure != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_failure_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = lastFailure!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { viewModel.clearLastFailure() }) {
+                            Text(stringResource(R.string.settings_failure_clear))
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_apk_parse_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_apk_parse_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        TextButton(onClick = { apkPicker.launch("*/*") }) {
+                            Text(stringResource(R.string.settings_apk_parse_button))
                         }
                     }
                 }
@@ -682,6 +731,54 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+
+    // ---- picked-APK metadata dialog -------------------------------------
+    val picked = apkSummary
+    if (picked != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.consumeApkSummary() },
+            title = { Text(stringResource(R.string.settings_apk_parse_result)) },
+            text = {
+                Column {
+                    DetailLine(stringResource(R.string.apk_parse_label), picked.label)
+                    DetailLine(stringResource(R.string.apk_parse_package), picked.packageName)
+                    DetailLine(
+                        stringResource(R.string.apk_parse_version),
+                        "${picked.versionName}（${picked.versionCode}）",
+                    )
+                    DetailLine(
+                        stringResource(R.string.apk_parse_sdk),
+                        "min ${picked.minSdk} / target ${picked.targetSdk}",
+                    )
+                    DetailLine(
+                        stringResource(R.string.apk_parse_size),
+                        formatFileSize(context, picked.sizeBytes),
+                    )
+                    DetailLine(
+                        stringResource(R.string.apk_parse_permissions),
+                        picked.permissionCount.toString(),
+                    )
+                    DetailLine(
+                        stringResource(R.string.apk_parse_signature),
+                        picked.signatureSha256.ifBlank { "-" },
+                        mono = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.consumeApkSummary() }) {
+                    Text(stringResource(R.string.extract_close))
+                }
+            },
+        )
+    }
+
+    LaunchedEffect(apkParseFailed) {
+        if (apkParseFailed) {
+            snackbarHostState.showSnackbar(context.getString(R.string.settings_apk_parse_failed))
+            viewModel.consumeApkSummary()
+        }
     }
 }
 

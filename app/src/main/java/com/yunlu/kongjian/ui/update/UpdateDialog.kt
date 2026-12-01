@@ -62,8 +62,16 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
         is UpdateViewModel.State.Silent -> Unit
 
         is UpdateViewModel.State.Found -> AlertDialog(
-            onDismissRequest = { viewModel.dismiss() },
-            title = { Text(stringResource(R.string.update_dialog_title, current.info.versionName)) },
+            onDismissRequest = { if (!current.info.critical) viewModel.dismiss() },
+            title = {
+                Text(
+                    if (current.info.critical) {
+                        stringResource(R.string.update_dialog_title_mandatory, current.info.versionName)
+                    } else {
+                        stringResource(R.string.update_dialog_title, current.info.versionName)
+                    },
+                )
+            },
             text = {
                 Column {
                     Text(
@@ -88,20 +96,24 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
                     Text(stringResource(R.string.update_dialog_update))
                 }
             },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { viewModel.ignoreThisVersion() }) {
-                        Text(stringResource(R.string.update_dialog_ignore))
-                    }
-                    TextButton(onClick = { viewModel.dismiss() }) {
-                        Text(stringResource(R.string.update_dialog_later))
+            dismissButton = if (current.info.critical) {
+                null
+            } else {
+                {
+                    Row {
+                        TextButton(onClick = { viewModel.ignoreThisVersion() }) {
+                            Text(stringResource(R.string.update_dialog_ignore))
+                        }
+                        TextButton(onClick = { viewModel.dismiss() }) {
+                            Text(stringResource(R.string.update_dialog_later))
+                        }
                     }
                 }
             },
         )
 
         is UpdateViewModel.State.WaitingWifi -> AlertDialog(
-            onDismissRequest = { viewModel.dismiss() },
+            onDismissRequest = { if (!current.info.critical) viewModel.dismiss() },
             title = { Text(stringResource(R.string.update_dialog_wifi_title)) },
             text = { Text(stringResource(R.string.update_dialog_wifi_body)) },
             confirmButton = {
