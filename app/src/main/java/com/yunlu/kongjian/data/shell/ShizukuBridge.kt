@@ -227,6 +227,20 @@ class ShizukuBridge @Inject constructor(
     fun uninstallUser(packageName: String): String? =
         exec("pm uninstall --user 0 $packageName")
 
+    /** Grants a runtime permission to another package through the shell. */
+    fun grantPermission(packageName: String, permission: String): String? =
+        exec("pm grant $packageName $permission 2>&1; echo DONE")
+
+    /** Revokes a runtime permission from another package through the shell. */
+    fun revokePermission(packageName: String, permission: String): String? =
+        exec("pm revoke $packageName $permission 2>&1; echo DONE")
+
+    /** Reads the current runtime grant state of one permission. */
+    fun permissionState(packageName: String, permission: String): Boolean {
+        val out = exec("pm check-permission $packageName $permission") ?: return false
+        return out.contains("granted") && !out.contains("denied")
+    }
+
     companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val PERMISSION_REQUEST_CODE = 1001

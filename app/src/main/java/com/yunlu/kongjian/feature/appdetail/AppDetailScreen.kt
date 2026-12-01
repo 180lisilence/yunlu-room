@@ -267,6 +267,9 @@ fun AppDetailScreen(
                             onForceStop = { viewModel.forceStop() },
                             onToggleEnabled = { viewModel.toggleEnabled(!detail.info.enabled) },
                             onClearCache = { viewModel.clearCache() },
+                            onPermissionToggle = { name, grant ->
+                                viewModel.setPermission(name, grant)
+                            },
                             onUninstall = {
                                 if (!detail.info.isSystemApp) {
                                     uninstallLauncher.launch(viewModel.buildUninstallIntent())
@@ -444,6 +447,7 @@ private fun DetailContent(
     onForceStop: () -> Unit = {},
     onToggleEnabled: () -> Unit = {},
     onClearCache: () -> Unit = {},
+    onPermissionToggle: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val app = detail.info
@@ -722,7 +726,11 @@ private fun DetailContent(
             }
         }
         items(detail.permissions, key = { it.name }) { permission ->
-            PermissionRow(permission)
+            PermissionRow(
+                permission = permission,
+                shellReady = shellReady,
+                onToggle = { grant -> onPermissionToggle(permission.name, grant) },
+            )
         }
     }
 }
@@ -744,7 +752,11 @@ private fun InfoRow(label: String, value: String, monospace: Boolean = false) {
 }
 
 @Composable
-private fun PermissionRow(permission: PermissionInfo) {
+private fun PermissionRow(
+    permission: PermissionInfo,
+    shellReady: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -784,6 +796,21 @@ private fun PermissionRow(permission: PermissionInfo) {
                     )
                 },
             )
+        }
+        if (shellReady && permission.dangerous) {
+            Spacer(Modifier.width(4.dp))
+            TextButton(
+                onClick = { onToggle(!permission.granted) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (permission.granted) R.string.detail_permission_revoke
+                        else R.string.detail_permission_grant
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
     }
 }

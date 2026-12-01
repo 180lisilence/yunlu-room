@@ -37,6 +37,8 @@
     <string name="detail_permission_granted">已授权</string>
     <string name="detail_permission_denied">未授权</string>
     <string name="detail_permission_dangerous">危险权限</string>
+    <string name="detail_permission_grant">授予</string>
+    <string name="detail_permission_revoke">撤销</string>
     <string name="detail_no_permissions">该应用未声明任何权限</string>
     <string name="detail_app_disabled">已停用</string>
     <string name="detail_cannot_launch">无法启动该应用</string>

@@ -196,6 +196,13 @@ class AppDetailViewModel @Inject constructor(
 
     fun clearCache() = runShellAction("清除缓存") { shizuku.clearCache(packageName) }
 
+    /** Grants or revokes one runtime permission, then re-reads the package. */
+    fun setPermission(permission: String, grant: Boolean) =
+        runShellAction(if (grant) "授予权限" else "撤销权限") {
+            if (grant) shizuku.grantPermission(packageName, permission)
+            else shizuku.revokePermission(packageName, permission)
+        }
+
     private fun runShellAction(label: String, block: () -> String?) {
         viewModelScope.launch {
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

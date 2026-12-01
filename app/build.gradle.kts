@@ -14,8 +14,8 @@ android {
         applicationId = "com.yunlu.kongjian"
         minSdk = 24
         targetSdk = 35
-        versionCode = 30017
-        versionName = "3.0.2.002"
+        versionCode = 30018
+        versionName = "3.0.2.003"
     }
 
     buildTypes {
