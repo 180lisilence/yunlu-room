@@ -70,9 +70,76 @@ class SettingsViewModel @Inject constructor(
         _shizukuTest.value = "检测中…"
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val result = shizuku.exec("id")
-            _shizukuTest.value = result ?: ("失败：" + (shizuku.errorDetail ?: "未知"))
+            _shizukuTest.value = result?.let { humanizeIdentity(it) }
+                ?: ("失败：" + (shizuku.errorDetail ?: "未知"))
             _shizukuStatus.value = shizuku.status()
         }
+    }
+
+    /**
+     * Turns the raw `id` output into a plain-language report.
+     *
+     * The raw line is technically precise but unreadable for most people, so we
+     * translate the uid/groups into what the shell can actually do, and keep a
+     * single condensed raw line at the end for cross-checking.
+     */
+    private fun humanizeIdentity(raw: String): String {
+        val uid = Regex("uid=(\\d+)\\(([^)]*)\\)").find(raw)
+        val uidValue = uid?.groupValues?.get(1)?.toIntOrNull()
+        val userLabel = when {
+            uidValue == 0 -> "root（最高权限）"
+            uidValue == 2000 -> "shell（与电脑端 adb 同级别，但不是 root）"
+            uidValue != null -> "uid ${uidValue}（非 shell）"
+            else -> "无法识别"
+        }
+
+        val groupsPart = raw.substringAfter("groups=", "").substringBefore("context=", "")
+        val groups = Regex("(\\d+)\\(([^)]*)\\)").findAll(groupsPart)
+            .map { it.groupValues[2] }.toList()
+
+        val known = mapOf(
+            "shell" to "基础命令",
+            "input" to "模拟点击按键",
+            "log" to "读取系统日志",
+            "adb" to "安装/卸载/停止应用",
+            "sdcard_rw" to "共享存储读写",
+            "sdcard_r" to "共享存储只读",
+            "ext_data_rw" to "外置存储数据读写",
+            "ext_obb_rw" to "外置存储 OBB 读写",
+            "net_bt_admin" to "蓝牙管理",
+            "net_bt" to "蓝牙连接",
+            "inet" to "网络访问",
+            "net_bw_stats" to "流量统计",
+            "readproc" to "读取进程信息",
+            "uhid" to "虚拟输入设备",
+            "readtracefs" to "系统跟踪调试",
+        )
+        val readable = groups.map { known[it] ?: it }.distinct()
+
+        val capabilities = mutableListOf<String>()
+        if (uidValue == 0) capabilities += "可修改系统分区与任意应用数据"
+        if ("adb" in groups) capabilities += "可静默安装/卸载与停止应用"
+        if ("input" in groups) capabilities += "可发送模拟触控"
+        if ("readproc" in groups) capabilities += "可统计内存与进程占用"
+        if (capabilities.isEmpty()) capabilities += "仅能执行基础 shell 命令"
+
+        val selinux = Regex("context=([^\\s]+)").find(raw)?.groupValues?.get(1)
+        val domain = when {
+            selinux == null -> "未报告"
+            selinux.contains(":shell:") -> "shell 域（正常）"
+            selinux.contains("untrusted_app") -> "普通应用域（未真正提权）"
+            else -> selinux
+        }
+
+        val lines = mutableListOf<String>()
+        lines += "身份：$userLabel"
+        lines += "可用能力："
+        capabilities.forEach { lines += "· $it" }
+        lines += "权限组：" + readable.joinToString("、")
+        lines += "安全域：$domain"
+        lines += "自检结论：" + if (uidValue == 2000 || uidValue == 0) "通过" else "异常，建议重新授权"
+        lines += "（原始：${raw.lineSequence().take(1).joinToString(" ")}）"
+        return lines.joinToString("\n")
     }
 
     /** Ask Shizuku for permission; the Shizuku app shows its own dialog. */
