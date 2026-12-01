@@ -266,7 +266,11 @@ class SettingsViewModel @Inject constructor(
 
     // ------------------------------------------------------------ update channel
 
-    /** Ask GitHub Releases for a newer build and, if found, download it right away. */
+    /**
+     * Manual check: only asks the manifest, never starts a download. A newer
+     * build lands in [UpdateUiState.Found] and the user taps 「下载更新」,
+     * so a tap on 「检查更新」 can never burn mobile data behind their back.
+     */
     fun checkUpdate() {
         val current = _updateState.value
         if (current is UpdateUiState.Checking ||
@@ -279,29 +283,44 @@ class SettingsViewModel @Inject constructor(
             _updateState.value = UpdateUiState.Checking
             updater.check(force = true).onSuccess { info ->
                 if (info == null) {
-                    _updateState.value = UpdateUiState.UpToDate(BuildConfig.VERSION_NAME)
+                    _updateState.value = UpdateUiState.UpToDate(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        remoteVersion = updater.lastRemoteVersion(),
+                        checkedAt = updater.lastCheckText(),
+                    )
+                    _history.value = updater.updateHistory()
                     return@onSuccess
                 }
-                _updateState.value = UpdateUiState.Downloading(info.versionName, info.sizeBytes, 0)
-                runCatching {
-                    updater.download(info) { percent ->
-                        _updateState.value = UpdateUiState.Downloading(info.versionName, info.sizeBytes, percent)
-                    }
-                }.onSuccess { apk ->
-                    _updateState.value = UpdateUiState.Ready(info.versionName, apk)
-                }.onFailure { error ->
-                    _updateState.value = if (error is WifiOnlyBlockedException) {
-                        UpdateUiState.Error("ERR_WIFI:")
-                    } else {
-                        UpdateUiState.Error(
-                            "ERR_DOWNLOAD:" + (error.message ?: error.javaClass.simpleName)
-                        )
-                    }
-                }
+                _updateState.value = UpdateUiState.Found(info)
+                _history.value = updater.updateHistory()
             }.onFailure { error ->
                 _updateState.value = UpdateUiState.Error(
                     "ERR_CHECK:" + (error.message ?: error.javaClass.simpleName)
                 )
+            }
+        }
+    }
+
+    /** Download the build that [checkUpdate] just offered. */
+    fun startDownload() {
+        val found = _updateState.value as? UpdateUiState.Found ?: return
+        val info = found.info
+        viewModelScope.launch {
+            _updateState.value = UpdateUiState.Downloading(info.versionName, info.sizeBytes, 0)
+            runCatching {
+                updater.download(info) { percent ->
+                    _updateState.value = UpdateUiState.Downloading(info.versionName, info.sizeBytes, percent)
+                }
+            }.onSuccess { apk ->
+                _updateState.value = UpdateUiState.Ready(info.versionName, apk)
+            }.onFailure { error ->
+                _updateState.value = if (error is WifiOnlyBlockedException) {
+                    UpdateUiState.Error("ERR_WIFI:")
+                } else {
+                    UpdateUiState.Error(
+                        "ERR_DOWNLOAD:" + (error.message ?: error.javaClass.simpleName)
+                    )
+                }
             }
         }
     }
@@ -386,7 +405,16 @@ data class ExtractedBundleItem(
 sealed interface UpdateUiState {
     data object Idle : UpdateUiState
     data object Checking : UpdateUiState
-    data class UpToDate(val currentVersion: String) : UpdateUiState
+
+    /** Nothing newer: keeps the channel's own version and the check timestamp. */
+    data class UpToDate(
+        val currentVersion: String,
+        val remoteVersion: String = "",
+        val checkedAt: String = "",
+    ) : UpdateUiState
+
+    /** A newer build was offered; waiting for the user to start the download. */
+    data class Found(val info: com.yunlu.kongjian.data.UpdateInfo) : UpdateUiState
     data class Downloading(val versionName: String, val totalBytes: Long, val percent: Int) : UpdateUiState
     data class Ready(val versionName: String, val apk: java.io.File) : UpdateUiState
     data class Error(val code: String) : UpdateUiState

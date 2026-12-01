@@ -187,10 +187,51 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
 
-                        is UpdateUiState.UpToDate -> Text(
-                            text = stringResource(R.string.update_latest, update.currentVersion),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        is UpdateUiState.UpToDate -> Column {
+                            Text(
+                                text = stringResource(R.string.update_latest, update.currentVersion),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = if (update.checkedAt.isBlank()) {
+                                    stringResource(R.string.update_never_checked)
+                                } else {
+                                    stringResource(
+                                        R.string.update_last_check,
+                                        update.checkedAt,
+                                        update.remoteVersion.ifBlank { "-" },
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        is UpdateUiState.Found -> Column {
+                            Text(
+                                text = stringResource(
+                                    R.string.update_dialog_title,
+                                    update.info.versionName,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.update_dialog_size,
+                                    formatFileSize(context, update.info.sizeBytes),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (update.info.notes.isNotBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = update.info.notes.trim().take(600),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
 
                         is UpdateUiState.Downloading -> {
                             Text(
@@ -233,6 +274,11 @@ fun SettingsScreen(
                             enabled = updateState !is UpdateUiState.Checking &&
                                 updateState !is UpdateUiState.Downloading,
                         ) { Text(stringResource(R.string.update_check)) }
+                        if (updateState is UpdateUiState.Found) {
+                            TextButton(onClick = { viewModel.startDownload() }) {
+                                Text(stringResource(R.string.update_download))
+                            }
+                        }
                         if (updateState is UpdateUiState.Ready) {
                             TextButton(
                                 onClick = {
@@ -883,6 +929,7 @@ private fun updatePill(state: UpdateUiState): String = when (state) {
 private fun updateToken(state: UpdateUiState): String = when (state) {
     is UpdateUiState.Checking -> "CHECKING"
     is UpdateUiState.UpToDate -> "UP TO DATE"
+    is UpdateUiState.Found -> "NEW " + state.info.versionName
     is UpdateUiState.Downloading -> "DOWN"
     is UpdateUiState.Ready -> "READY"
     is UpdateUiState.Error -> "FAILED"

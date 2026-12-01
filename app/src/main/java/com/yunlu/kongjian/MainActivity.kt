@@ -31,6 +31,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
 import com.yunlu.kongjian.feature.home.HomeShell
+import com.yunlu.kongjian.feature.clean.SpaceCleanScreen
 import com.yunlu.kongjian.feature.settings.SettingsScreen
 import com.yunlu.kongjian.feature.storage.StorageScreen
 import com.yunlu.kongjian.feature.usage.UsageScreen
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSettings = { navController.navigate("settings") },
                                     onOpenStorage = { navController.navigate("storage") },
                                     onOpenUsage = { navController.navigate("usage") },
+                                    onOpenClean = { navController.navigate("clean") },
                                     onOpenSite = {
                                         runCatching {
                                             startActivity(
@@ -87,6 +89,9 @@ class MainActivity : ComponentActivity() {
                             }
                             composable("usage") {
                                 UsageScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("clean") {
+                                SpaceCleanScreen(onBack = { navController.popBackStack() })
                             }
                         }
                         AppUpdateDialog()

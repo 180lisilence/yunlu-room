@@ -52,6 +52,7 @@ fun HomeShell(
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
     onOpenUsage: () -> Unit,
+    onOpenClean: () -> Unit,
     onOpenSite: () -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -69,7 +70,7 @@ fun HomeShell(
                     onOpenStorage = onOpenStorage,
                 )
                 1 -> CategoryScreen(onAppClick = onAppClick)
-                2 -> BoostScreen()
+                2 -> BoostScreen(onOpenClean = onOpenClean)
                 else -> ProfileScreen(
                     onOpenSettings = onOpenSettings,
                     onOpenStorage = onOpenStorage,

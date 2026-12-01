@@ -112,11 +112,35 @@ class Updater @Inject constructor(
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
+    /** Epoch millis of the last successful manifest read, 0 when never checked. */
+    fun lastCheckAt(): Long = prefs.getLong(KEY_LAST_CHECK, 0L)
+
+    /** Version string the channel advertised last time (may equal ours). */
+    fun lastRemoteVersion(): String = prefs.getString(KEY_LAST_REMOTE, "") ?: ""
+
+    /** Version code the channel advertised last time, 0 when unknown. */
+    fun lastRemoteCode(): Int = prefs.getInt(KEY_LAST_REMOTE_CODE, 0)
+
+    /** "12-01 20:40" style stamp of the last check, empty when never checked. */
+    fun lastCheckText(): String {
+        val at = lastCheckAt()
+        if (at <= 0L) return ""
+        return java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date(at))
+    }
+
     /** Returns null when already up to date (or the version was skipped). */
     suspend fun check(force: Boolean = false): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
             val json = JSONObject(loadManifest(force))
             val remoteCode = json.optInt("versionCode", 0)
+            // Remember what the channel says even when there is nothing to install,
+            // so the UI can show "已是最新（服务器 3.0.3.005）· 上次检查 12-01 20:40".
+            prefs.edit()
+                .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+                .putString(KEY_LAST_REMOTE, json.optString("versionName").ifBlank { "unknown" })
+                .putInt(KEY_LAST_REMOTE_CODE, remoteCode)
+                .apply()
             if (remoteCode in 1..BuildConfig.VERSION_CODE) return@runCatching null
 
             // Server-side revocation: our build is listed in `revoked`, so the
@@ -442,6 +466,9 @@ class Updater @Inject constructor(
         private const val KEY_CACHE_JSON = "manifest_cache"
         private const val KEY_CACHE_TIME = "manifest_cache_time"
         private const val KEY_LAST_ERROR = "last_error"
+        private const val KEY_LAST_CHECK = "last_check_at"
+        private const val KEY_LAST_REMOTE = "last_remote_version"
+        private const val KEY_LAST_REMOTE_CODE = "last_remote_code"
         private const val KEY_ROLLOUT_BUCKET = "rollout_bucket"
         private const val MAX_RETRIES = 3
         private const val CACHE_MS = 30L * 60 * 1000

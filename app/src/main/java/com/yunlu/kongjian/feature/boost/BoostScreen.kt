@@ -42,7 +42,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun BoostScreen(viewModel: BoostViewModel = hiltViewModel()) {
+fun BoostScreen(
+    onOpenClean: () -> Unit = {},
+    viewModel: BoostViewModel = hiltViewModel(),
+) {
     val mem by viewModel.memory.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val junk by viewModel.junk.collectAsStateWithLifecycle()
@@ -82,6 +85,42 @@ fun BoostScreen(viewModel: BoostViewModel = hiltViewModel()) {
         }
 
         MemoryCard(mem.availBytes, mem.totalBytes, mem.usedFraction, mem.lowMemory)
+
+        Spacer(Modifier.height(10.dp))
+
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clickable(onClick = onOpenClean),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "空间清理",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "应用数据 · 应用卸载 · 大文件 · 微信 / QQ 专清",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = "›",
+                    fontSize = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         Spacer(Modifier.height(12.dp))
 
