@@ -60,6 +60,7 @@ fun SettingsScreen(
     val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
     val ignoredVersion by viewModel.ignoredVersionCode.collectAsStateWithLifecycle()
     val betaChannel by viewModel.betaChannel.collectAsStateWithLifecycle()
+    val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     val history by viewModel.updateHistory.collectAsStateWithLifecycle()
     val bundles by viewModel.bundles.collectAsStateWithLifecycle()
     var bundleSheet by remember { mutableStateOf<ExtractedBundleItem?>(null) }
@@ -525,6 +526,51 @@ fun SettingsScreen(
                             },
                         ) {
                             Text(stringResource(R.string.settings_entry_autostart))
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_shizuku_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = when (shizukuStatus) {
+                            com.yunlu.kongjian.data.shell.ShellStatus.READY ->
+                                stringResource(R.string.settings_shizuku_ready)
+                            com.yunlu.kongjian.data.shell.ShellStatus.CONNECTING ->
+                                stringResource(R.string.settings_shizuku_connecting)
+                            com.yunlu.kongjian.data.shell.ShellStatus.NO_PERMISSION ->
+                                stringResource(R.string.settings_shizuku_no_permission)
+                            else -> stringResource(R.string.settings_shizuku_unavailable)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        if (shizukuStatus == com.yunlu.kongjian.data.shell.ShellStatus.NO_PERMISSION ||
+                            shizukuStatus == com.yunlu.kongjian.data.shell.ShellStatus.UNAVAILABLE
+                        ) {
+                            TextButton(onClick = { viewModel.requestShizukuPermission() }) {
+                                Text(stringResource(R.string.settings_shizuku_grant))
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.openShizuku()?.let { runCatching { context.startActivity(it) } }
+                                },
+                            ) {
+                                Text(stringResource(R.string.settings_shizuku_open))
+                            }
+                        }
+                        TextButton(onClick = { viewModel.refreshShizuku() }) {
+                            Text(stringResource(R.string.settings_shizuku_refresh))
                         }
                     }
                 }

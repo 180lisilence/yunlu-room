@@ -78,6 +78,26 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+          Shizuku provider: lets the app talk to the Shizuku server (shell/root
+          runner installed by the user). Everything behind it is optional; when
+          Shizuku is absent the app falls back to normal, permission-gated APIs.
+        -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Runs the shell bridge inside the Shizuku process, not in the app. -->
+        <service
+            android:name=".data.shell.ShizukuShellService"
+            android:exported="false"
+            android:process=":shizuku_shell" />
+
     </application>
 
 </manifest>

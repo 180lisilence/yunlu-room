@@ -211,4 +211,18 @@
     <string name="storage_trend_empty">还没有足够的历史数据，多打开几次本页即可生成趋势</string>
     <string name="detail_permission_danger_count">其中危险权限 %1$d 项</string>
     <string name="detail_open_permission_settings">打开系统权限设置</string>
+    <string name="shell_section_title">Shizuku 增强</string>
+    <string name="shell_section_desc">通过 Shizuku 以 shell 权限执行，只作用于当前这个应用</string>
+    <string name="shell_force_stop">强制停止</string>
+    <string name="shell_disable">停用</string>
+    <string name="shell_enable">启用</string>
+    <string name="shell_clear_cache">清缓存</string>
+    <string name="settings_shizuku_title">Shizuku 增强</string>
+    <string name="settings_shizuku_unavailable">未检测到 Shizuku。安装并启动 Shizuku 后，可解锁冻结、强制停止、清缓存等操作。</string>
+    <string name="settings_shizuku_no_permission">Shizuku 已运行，尚未授权给本应用。</string>
+    <string name="settings_shizuku_ready">已连接，冻结/停止/清缓存可用。</string>
+    <string name="settings_shizuku_connecting">正在连接…</string>
+    <string name="settings_shizuku_grant">授权</string>
+    <string name="settings_shizuku_open">打开 Shizuku</string>
+    <string name="settings_shizuku_refresh">刷新状态</string>
 </resources>

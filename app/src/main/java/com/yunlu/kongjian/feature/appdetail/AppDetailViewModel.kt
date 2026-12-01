@@ -63,8 +63,15 @@ class AppDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: AppRepository,
     private val extractor: ApkExtractor,
+    private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    /** Results of Shizuku-backed actions (force-stop / freeze / clear cache). */
+    private val _shellMessage = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val shellMessage: kotlinx.coroutines.flow.SharedFlow<String> = _shellMessage
+
+    val shellReady: Boolean get() = shizuku.isReady
 
     private val packageName: String = savedStateHandle["packageName"] ?: ""
 
@@ -82,6 +89,8 @@ class AppDetailViewModel @Inject constructor(
 
     init {
         load()
+        // Bind the optional Shizuku shell bridge; no-op when it is absent.
+        shizuku.bind()
         viewModelScope.launch {
             // If this app gets uninstalled/updated while we're looking at it.
             repository.appChanges.collect { load() }
@@ -174,6 +183,32 @@ class AppDetailViewModel @Inject constructor(
 
     fun consumeZipNotice() {
         _extractState.value = _extractState.value.copy(zippedBytes = null, zipError = null)
+    }
+
+    // ------------------------------------------------------- shizuku actions
+
+    fun forceStop() = runShellAction("强制停止") { shizuku.forceStop(packageName) }
+
+    fun toggleEnabled(enable: Boolean) =
+        runShellAction(if (enable) "启用" else "停用") {
+            shizuku.setEnabled(packageName, enable)
+        }
+
+    fun clearCache() = runShellAction("清除缓存") { shizuku.clearCache(packageName) }
+
+    private fun runShellAction(label: String, block: () -> String?) {
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                block()
+            }
+            val text = when {
+                result == null -> "Shizuku 未就绪，$label 未执行"
+                result.startsWith("ERR") -> label + "失败：" + result.removePrefix("ERR").trim()
+                else -> label + "完成"
+            }
+            _shellMessage.emit(text)
+            if (label != "清除缓存") load()
+        }
     }
 
     /** True when this app ships configuration splits (base-only won't install). */

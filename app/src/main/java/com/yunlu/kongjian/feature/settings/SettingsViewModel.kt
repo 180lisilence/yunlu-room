@@ -22,7 +22,31 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val extractor: ApkExtractor,
     private val updater: Updater,
+    private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    private val _shizukuStatus = MutableStateFlow(com.yunlu.kongjian.data.shell.ShellStatus.UNAVAILABLE)
+    val shizukuStatus: StateFlow<com.yunlu.kongjian.data.shell.ShellStatus> = _shizukuStatus.asStateFlow()
+
+    init {
+        refresh()
+        shizuku.bind { _shizukuStatus.value = com.yunlu.kongjian.data.shell.ShellStatus.READY }
+        _shizukuStatus.value = shizuku.status()
+    }
+
+    fun refreshShizuku() {
+        shizuku.bind { _shizukuStatus.value = shizuku.status() }
+        _shizukuStatus.value = shizuku.status()
+    }
+
+    /** Ask Shizuku for permission; the Shizuku app shows its own dialog. */
+    fun requestShizukuPermission() {
+        shizuku.requestPermission(com.yunlu.kongjian.data.shell.ShizukuBridge.PERMISSION_REQUEST_CODE)
+        refreshShizuku()
+    }
+
+    fun openShizuku(): android.content.Intent? = shizuku.openShizukuApp()
 
     private val _bundleSummary = MutableStateFlow(0 to 0L)
     /** extracted bundle count to total bytes on disk. */

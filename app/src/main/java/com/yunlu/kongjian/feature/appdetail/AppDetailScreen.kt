@@ -153,6 +153,13 @@ fun AppDetailScreen(
         }
     }
 
+    // Surfacing Shizuku action results.
+    LaunchedEffect(Unit) {
+        viewModel.shellMessage.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
     // Surface extraction / save outcomes as a snackbar, then clear the flag.
     LaunchedEffect(extractState.savedCount) {
         val count = extractState.savedCount
@@ -256,6 +263,10 @@ fun AppDetailScreen(
                                 }
                             },
                             onExtract = { viewModel.extract() },
+                            shellReady = viewModel.shellReady,
+                            onForceStop = { viewModel.forceStop() },
+                            onToggleEnabled = { viewModel.toggleEnabled(!detail.info.enabled) },
+                            onClearCache = { viewModel.clearCache() },
                             onUninstall = {
                                 if (!detail.info.isSystemApp) {
                                     uninstallLauncher.launch(viewModel.buildUninstallIntent())
@@ -429,6 +440,10 @@ private fun DetailContent(
     onAppInfo: () -> Unit,
     onExtract: () -> Unit,
     onUninstall: () -> Unit,
+    shellReady: Boolean = false,
+    onForceStop: () -> Unit = {},
+    onToggleEnabled: () -> Unit = {},
+    onClearCache: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = detail.info
@@ -537,6 +552,46 @@ private fun DetailContent(
         // ---- Usage stats (V3 B2) ----
         item {
             UsageCard(state = usageState, onOpenSettings = onOpenSettingsUsage)
+        }
+
+        // ---- Shizuku-backed actions (only when the bridge is ready) ----
+        if (shellReady) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.shell_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.shell_section_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            OutlinedButton(onClick = onForceStop) {
+                                Text(stringResource(R.string.shell_force_stop))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(onClick = onToggleEnabled) {
+                                Text(
+                                    if (app.enabled) {
+                                        stringResource(R.string.shell_disable)
+                                    } else {
+                                        stringResource(R.string.shell_enable)
+                                    }
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(onClick = onClearCache) {
+                                Text(stringResource(R.string.shell_clear_cache))
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // ---- Basic info ----
