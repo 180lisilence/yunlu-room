@@ -54,6 +54,16 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!--
+      Scope storage (API 29+) hides Download/DCIM from normal apps. The junk
+      scanner needs to walk public directories to find leftovers, so it asks the
+      user for "all files access" at runtime; without it the scanner falls back
+      to the app's own cache directory only.
+    -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
     <application
         android:name=".AppManagerApplication"
         android:allowBackup="true"

@@ -364,6 +364,26 @@ class AppRepository @Inject constructor(
         storageCache.values.sumOf { it.usage.cacheBytes }
     }
 
+    /**
+     * Cache bytes per package, for the "app cache" tab of the boost page. Uses
+     * [android.app.usage.StorageStatsManager], which the system gates behind the
+     * usage-access AppOp; when the grant is missing every entry comes back null
+     * and the caller must show "no permission" rather than "0 MB".
+     */
+    suspend fun queryCachePerApp(): Map<String, Long> = withContext(Dispatchers.IO) {
+        val pkgs = packageManager.getInstalledPackages(0).map { it.packageName }
+        coroutineScope {
+            val bounded = Dispatchers.IO.limitedParallelism(8)
+            pkgs.map { pkg ->
+                async(bounded) {
+                    pkg to runCatching { queryAppStorage(pkg).cacheBytes }.getOrDefault(-1L)
+                }
+            }.map { it.await() }
+                .filter { it.second > 0L }
+                .toMap()
+        }
+    }
+
     // ---------------------------------------------------------- usage stats
 
     /**

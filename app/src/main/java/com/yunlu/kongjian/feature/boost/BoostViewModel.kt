@@ -2,9 +2,14 @@ package com.yunlu.kongjian.feature.boost
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunlu.kongjian.data.AppRepository
+import com.yunlu.kongjian.data.JunkItem
+import com.yunlu.kongjian.data.JunkScanner
 import com.yunlu.kongjian.data.shell.ShizukuBridge
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -27,11 +32,19 @@ data class MemoryState(
         get() = if (totalBytes <= 0L) 0f else (usedBytes.toDouble() / totalBytes).toFloat()
 }
 
+/** One row of the per-app cache list. */
+data class CacheRow(
+    val packageName: String,
+    val label: String,
+    val cacheBytes: Long,
+)
+
 @HiltViewModel
 class BoostViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: AppRepository,
     private val shizuku: ShizukuBridge,
+    private val junkScanner: JunkScanner,
 ) : ViewModel() {
 
     private val _memory = MutableStateFlow(MemoryState())
@@ -40,13 +53,24 @@ class BoostViewModel @Inject constructor(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 
-    private val _cacheBytes = MutableStateFlow(0L)
-    val cacheBytes: StateFlow<Long> = _cacheBytes
+    private val _junk = MutableStateFlow<List<JunkItem>>(emptyList())
+    val junk: StateFlow<List<JunkItem>> = _junk
 
-    private val _countryMessage = MutableStateFlow<String?>(null)
-    val resultMessage: StateFlow<String?> = _countryMessage
+    private val _scanning = MutableStateFlow(false)
+    val scanning: StateFlow<Boolean> = _scanning
 
-    /** Cache bytes reclaimed by the last run, shown as a badge on the button card. */
+    private val _cacheRows = MutableStateFlow<List<CacheRow>>(emptyList())
+    val cacheRows: StateFlow<List<CacheRow>> = _cacheRows
+
+    private val _cacheLoading = MutableStateFlow(false)
+    val cacheLoading: StateFlow<Boolean> = _cacheLoading
+
+    private val _sharedAccess = MutableStateFlow(false)
+    val sharedAccess: StateFlow<Boolean> = _sharedAccess
+
+    private val _message = MutableStateFlow<String?>(null)
+    val resultMessage: StateFlow<String?> = _message
+
     private val _reclaimed = MutableStateFlow(0L)
     val reclaimed: StateFlow<Long> = _reclaimed
 
@@ -59,7 +83,8 @@ class BoostViewModel @Inject constructor(
                 delay(3000)
             }
         }
-        refreshCache()
+        _sharedAccess.value = junkScanner.hasSharedAccess()
+        scanJunk()
     }
 
     private fun readMemory(): MemoryState = runCatching {
@@ -73,61 +98,125 @@ class BoostViewModel @Inject constructor(
         )
     }.getOrDefault(MemoryState())
 
-    fun refreshCache() {
-        viewModelScope.launch {
-            _cacheBytes.value = runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
-        }
+    // ------------------------------------------------------------- junk tab
+
+    fun refreshAccessState() {
+        _sharedAccess.value = junkScanner.hasSharedAccess()
     }
 
-    /**
-     * Kills every background process of the device (`am kill-all`) and asks the
-     * package manager to trim caches. Both run through Shizuku's shell, so the
-     * result string is the raw shell output — reported, never invented.
-     */
-    fun boost() {
-        if (_busy.value) return
-        if (!shizuku.isReady) {
-            _countryMessage.value = "需要 Shizuku 已连接才能加速"
-            return
+    /** Sends the user to the system page that grants "all files access". */
+    fun requestSharedAccess() {
+        val intent = if (android.os.Build.VERSION.SDK_INT >= 30) {
+            Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:" + context.packageName),
+            )
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:" + context.packageName))
         }
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { _message.value = "打不开系统授权页，请在设置里手动找到本应用" }
+    }
+
+    fun scanJunk() {
+        if (_scanning.value) return
         viewModelScope.launch {
-            _busy.value = true
-            _countryMessage.value = "正在结束后台进程…"
-            val before = _memory.value.availBytes
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    shizuku.exec("am kill-all")
-                    shizuku.exec("pm trim-caches 128G")
-                }
+            _scanning.value = true
+            _sharedAccess.value = junkScanner.hasSharedAccess()
+            val found = withContext(Dispatchers.IO) {
+                runCatching { junkScanner.scan() }.getOrDefault(emptyList())
             }
-            delay(1200)
-            _memory.value = readMemory()
-            _busy.value = false
-            _countryMessage.value = summarize(before)
-            refreshCache()
+            _junk.value = found
+            _scanning.value = false
+            val total = found.filter { it.checked }.sumOf { it.bytes }
+            _message.value = if (found.isEmpty()) {
+                "没有找到可以清理的垃圾文件"
+            } else {
+                "扫描完成：${found.size} 项，可清理 ${mb(total)}"
+            }
         }
     }
 
-    private fun summarize(beforeAvail: Long): String {
-        val now = _memory.value.availBytes
-        val delta = now - beforeAvail
-        return when {
-            delta > 0 -> "结束完成，可用内存增加 ${delta / 1024 / 1024} MB"
-            delta == 0L -> "结束完成，可用内存没有明显变化"
-            else -> "结束完成（可用内存下降 ${(-delta) / 1024 / 1024} MB，可能有新进程启动）"
+    fun toggleJunk(path: String) {
+        _junk.value = _junk.value.map {
+            if (it.path == path) it.copy(checked = !it.checked) else it
         }
     }
 
-    /** Clears per-app caches one by one; reports how many were cleared. */
-    fun clearCaches() {
+    /** Deletes the ticked entries in-process; no shell and no Shizuku involved. */
+    fun deleteJunk() {
         if (_busy.value) return
-        if (!shizuku.isReady) {
-            _countryMessage.value = "需要 Shizuku 已连接才能清理缓存"
+        val selected = _junk.value.filter { it.checked }
+        if (selected.isEmpty()) {
+            _message.value = "先勾选要清理的项目"
             return
         }
         viewModelScope.launch {
             _busy.value = true
-            _countryMessage.value = "正在清理应用缓存…"
+            _message.value = "正在删除…"
+            val (freed, ok, failed) = withContext(Dispatchers.IO) {
+                runCatching { junkScanner.delete(selected) }.getOrDefault(Triple(0L, 0, selected.size))
+            }
+            _reclaimed.value = freed
+            _message.value = buildString {
+                append("清理完成：删除 $ok 项")
+                if (failed > 0) append("，$failed 项没有权限或正被占用")
+                append("，释放 ${mb(freed)}")
+            }
+            _busy.value = false
+            scanJunk()
+        }
+    }
+
+    // ------------------------------------------------------------ cache tab
+
+    fun loadCacheRows() {
+        if (_cacheLoading.value) return
+        viewModelScope.launch {
+            _cacheLoading.value = true
+            val rows = withContext(Dispatchers.IO) {
+                val apps = runCatching { repository.loadApps() }.getOrDefault(emptyList())
+                val caches = runCatching { repository.queryCachePerApp() }.getOrDefault(emptyMap())
+                caches.entries
+                    .filter { it.key != context.packageName }
+                    .map { (pkg, bytes) ->
+                        CacheRow(
+                            packageName = pkg,
+                            label = apps.firstOrNull { it.packageName == pkg }?.label ?: pkg,
+                            cacheBytes = bytes,
+                        )
+                    }
+                    .sortedByDescending { it.cacheBytes }
+            }
+            _cacheRows.value = rows
+            _cacheLoading.value = false
+            _message.value = if (rows.isEmpty()) {
+                "读不到各应用的缓存大小，需要在系统设置里打开「使用情况访问」"
+            } else {
+                "共 ${rows.size} 个应用有缓存，合计 ${mb(rows.sumOf { it.cacheBytes })}"
+            }
+        }
+    }
+
+    /** Opens the system app-info page where the user can clear that app's cache. */
+    fun openAppStorage(packageName: String) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.parse("package:$packageName"))
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { _message.value = "打不开该应用的系统页面" }
+    }
+
+    /** Shizuku-only path: silent clear for every user app in one pass. */
+    fun silentClearAll() {
+        if (_busy.value) return
+        if (!shizuku.isReady) {
+            _message.value = "Shizuku 未连接，只能逐个跳转手动清理"
+            return
+        }
+        viewModelScope.launch {
+            _busy.value = true
+            _message.value = "正在静默清理缓存…"
             val apps = withContext(Dispatchers.IO) {
                 runCatching { repository.loadApps() }.getOrDefault(emptyList())
                     .filter { !it.isSystemApp && it.packageName != context.packageName }
@@ -140,13 +229,46 @@ class BoostViewModel @Inject constructor(
                     if (out != null) ok++ else failed++
                 }
             }
-            val freed = runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
-            _cacheBytes.value = freed
-            _reclaimed.value = freed
             _busy.value = false
-            _countryMessage.value =
-                "清理完成：成功 $ok 个" + (if (failed > 0) "，失败 $failed 个" else "") +
-                "，当前剩余缓存 ${freed / 1024 / 1024} MB"
+            _message.value = "静默清理完成：成功 $ok 个" +
+                (if (failed > 0) "，失败 $failed 个" else "")
+            loadCacheRows()
         }
+    }
+
+    /** Shizuku-only path: kill background processes and trim caches. */
+    fun boost() {
+        if (_busy.value) return
+        if (!shizuku.isReady) {
+            _message.value = "Shizuku 未连接，无法结束后台进程"
+            return
+        }
+        viewModelScope.launch {
+            _busy.value = true
+            _message.value = "正在结束后台进程…"
+            val before = _memory.value.availBytes
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    shizuku.exec("am kill-all")
+                    shizuku.exec("pm trim-caches 128G")
+                }
+            }
+            delay(1200)
+            _memory.value = readMemory()
+            _busy.value = false
+            val delta = _memory.value.availBytes - before
+            _message.value = when {
+                delta > 0 -> "结束完成，可用内存增加 ${delta / 1024 / 1024} MB"
+                delta == 0L -> "结束完成，可用内存没有明显变化"
+                else -> "结束完成（可用内存下降 ${(-delta) / 1024 / 1024} MB，可能有新进程启动）"
+            }
+        }
+    }
+
+    private fun mb(bytes: Long): String = when {
+        bytes >= 1024L * 1024 * 1024 -> "%.2f GB".format(bytes.toDouble() / 1024 / 1024 / 1024)
+        bytes >= 1024L * 1024 -> "%.1f MB".format(bytes.toDouble() / 1024 / 1024)
+        bytes > 0 -> "${bytes / 1024} KB"
+        else -> "0 B"
     }
 }
