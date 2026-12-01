@@ -122,7 +122,10 @@ private fun CrashReportDialog() {
                 onClick = {
                     val share = Intent(Intent.ACTION_SEND)
                         .setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, current)
+                        .putExtra(
+                            Intent.EXTRA_TEXT,
+                            AppManagerApplication.redactCrash(current),
+                        )
                     runCatching {
                         context.startActivity(Intent.createChooser(share, "发送崩溃日志"))
                     }

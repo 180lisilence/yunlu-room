@@ -23,8 +23,31 @@ class SettingsViewModel @Inject constructor(
     private val extractor: ApkExtractor,
     private val updater: Updater,
     private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
+    private val inspector: com.yunlu.kongjian.data.ApkFileInspector,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    private val _apkSummary = MutableStateFlow<com.yunlu.kongjian.data.ApkFileSummary?>(null)
+    /** Metadata of the APK the user picked, shown in the inspect panel. */
+    val apkSummary: StateFlow<com.yunlu.kongjian.data.ApkFileSummary?> = _apkSummary.asStateFlow()
+
+    private val _apkFailed = MutableStateFlow(false)
+    /** True when the picked file could not be parsed as an APK. */
+    val apkFailed: StateFlow<Boolean> = _apkFailed.asStateFlow()
+
+    /** Reads an APK from any document provider without installing it. */
+    fun parsePickedApk(uri: android.net.Uri, name: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { inspector.inspect(uri, name) }.getOrNull()
+            _apkSummary.value = result
+            _apkFailed.value = result == null
+        }
+    }
+
+    fun clearApkSummary() {
+        _apkSummary.value = null
+        _apkFailed.value = false
+    }
 
     private val _shizukuStatus = MutableStateFlow(com.yunlu.kongjian.data.shell.ShellStatus.UNAVAILABLE)
     val shizukuStatus: StateFlow<com.yunlu.kongjian.data.shell.ShellStatus> = _shizukuStatus.asStateFlow()

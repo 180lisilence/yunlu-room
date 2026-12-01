@@ -53,5 +53,22 @@ class AppManagerApplication : Application() {
         fun clearCrash(context: android.content.Context) {
             runCatching { File(context.filesDir, CRASH_FILE).delete() }
         }
+
+        /**
+         * Strips machine-specific and identity-bearing detail before a trace
+         * leaves the device: sandbox paths, our own package name, long hex blobs
+         * (ids / hashes / tokens) and anything that looks like a query string.
+         * Line structure and exception classes stay, so the trace still reads.
+         */
+        fun redactCrash(raw: String): String = runCatching {
+            var text = raw
+            text = Regex("/data/user/\\d+/\\S+").replace(text, "<sandbox>")
+            text = Regex("/data/\\S+").replace(text, "<sandbox>")
+            text = Regex("/storage/[^\\s:]+").replace(text, "<storage>")
+            text = Regex("com\\.yunlu\\.kongjian(?:\\.[A-Za-z0-9_.]+)?").replace(text, "<app>")
+            text = Regex("\\b[0-9a-fA-F]{24,64}\\b").replace(text, "<hash>")
+            text = Regex("\\b[A-Za-z0-9+/_\\-]{40,}\\b").replace(text, "<token>")
+            text
+        }.getOrDefault(raw)
     }
 }

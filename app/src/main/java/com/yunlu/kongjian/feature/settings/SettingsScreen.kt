@@ -1,4 +1,4 @@
-package com.yunlu.kongjian.feature.settings
+﻿package com.yunlu.kongjian.feature.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -50,6 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -81,6 +83,15 @@ fun SettingsScreen(
     val betaChannel by viewModel.betaChannel.collectAsStateWithLifecycle()
     val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     val shizukuTest by viewModel.shizukuTest.collectAsStateWithLifecycle()
+    val apkSummary by viewModel.apkSummary.collectAsStateWithLifecycle()
+    val apkFailed by viewModel.apkFailed.collectAsStateWithLifecycle()
+    // Registered once at the top of the composition; the picker itself only
+    // launches on tap, so nothing here runs during the first frame.
+    val pickApk = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) viewModel.clearApkSummary() else viewModel.parsePickedApk(uri, null)
+    }
     val lastFailure by viewModel.lastFailure.collectAsStateWithLifecycle()
     val bundles by viewModel.bundles.collectAsStateWithLifecycle()
     var bundleSheet by remember { mutableStateOf<ExtractedBundleItem?>(null) }
@@ -464,14 +475,14 @@ fun SettingsScreen(
                                         maxLines = 1,
                                     )
                                     Text(
-                                        text = (info?.versionName ?: "-") + " · " +
+                                        text = (info?.versionName ?: "-") + " 路 " +
                                             formatFileSize(context, info?.sizeBytes ?: 0L),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 Text(
-                                    text = "›",
+                                    text = ">",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.secondary,
                                 )
@@ -526,9 +537,53 @@ fun SettingsScreen(
                     MonoKeyValue("SRC", "github.com/180lisilence")
                 }
 
-                // ---- 08 policy ----------------------------------------
+                // ---- 08 inspect ---------------------------------------
                 Panel(
                     index = "08",
+                    tag = "INSPECT",
+                    title = stringResource(R.string.settings_apk_parse_title),
+                ) {
+                    if (apkSummary == null) {
+                        Text(
+                            text = if (apkFailed) {
+                                stringResource(R.string.settings_apk_parse_failed)
+                            } else {
+                                stringResource(R.string.settings_apk_parse_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { pickApk.launch("application/vnd.android.package-archive") }) {
+                            Text(stringResource(R.string.settings_apk_parse_button))
+                        }
+                    } else {
+                        val apk = apkSummary!!
+                        MonoKeyValue("LABEL", apk.label)
+                        MonoKeyValue("PKG", apk.packageName)
+                        MonoKeyValue("VER", apk.versionName + " (" + apk.versionCode + ")")
+                        MonoKeyValue("SDK", "min " + apk.minSdk + " 路 target " + apk.targetSdk)
+                        MonoKeyValue("PERM", apk.permissionCount.toString())
+                        MonoKeyValue("SIZE", formatFileSize(context, apk.sizeBytes))
+                        Text(
+                            text = apk.signatureSha256,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Row {
+                            TextButton(onClick = { pickApk.launch("application/vnd.android.package-archive") }) {
+                                Text(stringResource(R.string.settings_apk_parse_button))
+                            }
+                            TextButton(onClick = { viewModel.clearApkSummary() }) {
+                                Text(stringResource(R.string.extract_close))
+                            }
+                        }
+                    }
+                }
+
+                // ---- 09 policy ----------------------------------------
+                Panel(
+                    index = "09",
                     tag = "POLICY",
                     title = stringResource(R.string.settings_privacy),
                 ) {
@@ -827,3 +882,4 @@ private fun DetailLine(label: String, value: String, mono: Boolean = false) {
         )
     }
 }
+

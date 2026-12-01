@@ -14,8 +14,8 @@ android {
         applicationId = "com.yunlu.kongjian"
         minSdk = 24
         targetSdk = 35
-        versionCode = 30015
-        versionName = "3.0.2.000"
+        versionCode = 30016
+        versionName = "3.0.2.001"
     }
 
     buildTypes {
@@ -88,6 +88,6 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 
-    // Periodic background update check (~12h), survives process death.
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // No Worker is registered, so the runtime was dead weight (~280KB). Kept out
+    // of the build until periodic tasks actually exist.
 }
