@@ -63,9 +63,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -536,12 +540,20 @@ private fun AppRow(
     val rowVertical = if (compact) 4.dp else 10.dp
     val iconSize = if (compact) 32.dp else 44.dp
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
         } else {
-            MaterialTheme.colorScheme.surface
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
         },
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+            },
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
@@ -550,9 +562,24 @@ private fun AppRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 12.dp, vertical = rowVertical),
+                .padding(start = 0.dp, end = 12.dp, top = rowVertical, bottom = rowVertical),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 左侧状态光条：选中是品牌绿，普通是冷蓝低透明，列表整体有了“机架指示灯”的节奏。
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (compact) 28.dp else 38.dp)
+                    .background(
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                        },
+                        shape = RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp),
+                    ),
+            )
+            Spacer(Modifier.width(11.dp))
             AppIcon(app, iconSize)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -644,43 +671,130 @@ private fun StorageSummaryCard(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val total = summary.userTotalBytes + summary.systemTotalBytes
+    val share = if (total > 0) {
+        summary.userTotalBytes.toFloat() / total.toFloat()
+    } else {
+        0f
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SummaryItem(
-                label = stringResource(R.string.storage_user_apps),
-                value = formatFileSize(context, summary.userTotalBytes),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 面板顶盖：一层极窄的品牌色渐变，代替常见的纯色标题栏。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary,
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
             )
-            SummaryItem(
-                label = stringResource(R.string.storage_system_apps),
-                value = formatFileSize(context, summary.systemTotalBytes),
-            )
-            SummaryItem(
-                label = stringResource(R.string.storage_cache),
-                value = formatFileSize(context, summary.cacheTotalBytes),
-            )
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "应用存储控制台",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "详情 ›",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SummaryItem(
+                        label = stringResource(R.string.storage_user_apps),
+                        value = formatFileSize(context, summary.userTotalBytes),
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SummaryItem(
+                        label = stringResource(R.string.storage_system_apps),
+                        value = formatFileSize(context, summary.systemTotalBytes),
+                        accent = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SummaryItem(
+                        label = stringResource(R.string.storage_cache),
+                        value = formatFileSize(context, summary.cacheTotalBytes),
+                        accent = Color(0xFFFFB74D),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                // 双色占用条：用户应用 / 系统应用各自一段，读一眼就懂比例。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                            RoundedCornerShape(2.dp),
+                        ),
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(share.coerceAtLeast(0.001f))
+                                .height(4.dp)
+                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight((1f - share).coerceAtLeast(0.001f))
+                                .height(4.dp)
+                                .background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(2.dp)),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SummaryItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, style = MaterialTheme.typography.titleMedium)
+private fun SummaryItem(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }

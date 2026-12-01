@@ -29,6 +29,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import com.yunlu.kongjian.data.SafeStore
 import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
 import com.yunlu.kongjian.feature.home.HomeShell
 import com.yunlu.kongjian.feature.clean.SpaceCleanScreen
@@ -102,12 +107,81 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         AppUpdateDialog()
+                        ModeIntroDialog()
                         CrashReportDialog()
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * First launch only: picks between "基础模式" (no special permission at all) and
+ * "增强模式" (all-files access, which powers the clean-up scans). Shown from the
+ * very first frame, not buried inside the clean page, so nobody reaches the
+ * cleaner without having made that choice.
+ */
+@Composable
+private fun ModeIntroDialog() {
+    val context = LocalContext.current
+    val store = remember {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            ModeIntroEntryPoint::class.java,
+        ).safeStore()
+    }
+    var visible by remember { mutableStateOf(!store.introSeen) }
+    if (!visible) return
+    AlertDialog(
+        onDismissRequest = { /* 必须选一个模式，不允许空白关闭 */ },
+        title = { Text("先选一种工作模式") },
+        text = {
+            Column(modifier = Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    "基础模式：不申请任何特殊权限。应用列表、详细信息、权限、签名、系统卸载、导出 APK 都能用。",
+                )
+                Text("")
+                Text(
+                    "增强模式：在基础模式之上申请「所有文件访问」，用来扫描垃圾、重复文件、空文件夹、卸载残留和微信/QQ 专清。清理走回收站，7 天内可恢复。",
+                )
+                Text("")
+                Text("随时可以在「设置」里切换，也可以随时把权限收回。")
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    store.enhanced = true
+                    store.introSeen = true
+                    visible = false
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}"),
+                            ),
+                        )
+                    }
+                }
+            ) { Text("增强模式") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    store.enhanced = false
+                    store.introSeen = true
+                    visible = false
+                }
+            ) { Text("基础模式") }
+        },
+    )
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface ModeIntroEntryPoint {
+    fun safeStore(): SafeStore
 }
 
 /**
