@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>云麓空间 · YUNLU SPACE</title>
+<style>
+:root{
+  --bg:#060A14; --panel:#0B1322; --line:#16324A;
+  --ink:#E6EDF7; --dim:#7C8FA8; --acc:#00F5C4; --acc2:#4F8BFF;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  background-image:linear-gradient(rgba(22,50,74,.35) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(22,50,74,.35) 1px,transparent 1px);
+  background-size:24px 24px;
+}
+.wrap{max-width:920px;margin:0 auto;padding:56px 24px 80px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tag{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
+  padding:6px 10px;font-size:12px;color:var(--dim);letter-spacing:.08em}
+.dot{width:6px;height:6px;background:var(--acc);display:inline-block}
+h1{font-size:40px;margin:26px 0 10px;letter-spacing:.02em}
+h1 span{color:var(--acc)}
+.sub{color:var(--dim);font-size:15px;line-height:1.8;max-width:640px}
+hr{border:0;border-top:1px solid var(--acc);width:64px;margin:28px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:36px}
+.card{background:var(--panel);border:1px solid var(--line);padding:20px 22px}
+.card .idx{font-size:11px;color:var(--acc);letter-spacing:.12em}
+.card h3{margin:10px 0 8px;font-size:16px;font-weight:600}
+.card p{margin:0;color:var(--dim);font-size:13px;line-height:1.7}
+.btnrow{display:flex;flex-wrap:wrap;gap:12px;margin-top:44px}
+.btn{display:inline-block;padding:14px 22px;font-size:14px;letter-spacing:.04em;
+  text-decoration:none;border:1px solid var(--acc);color:var(--acc)}
+.btn:hover{background:rgba(0,245,196,.08)}
+.btn.ghost{border-color:var(--line);color:var(--ink)}
+.btn.ghost:hover{border-color:var(--acc2);color:var(--acc2);background:rgba(79,139,255,.06)}
+.meta{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);
+  display:flex;flex-wrap:wrap;gap:18px 36px;font-size:12px;color:var(--dim)}
+.meta b{color:var(--ink);font-weight:500}
+footer{margin-top:26px;font-size:11px;color:var(--dim);letter-spacing:.1em}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="tag mono"><span class="dot"></span> YUNLU SPACE · LOCAL ONLY</div>
+
+  <h1>云麓空间 <span>v3.0</span></h1>
+  <p class="sub">
+    一个把本机应用、更新、存储与权限收进同一块控制台的 Android 工具。
+    全部逻辑在设备本地完成，不建立账号、不上传任何应用数据。
+  </p>
+  <hr>
+
+  <div class="grid">
+    <div class="card">
+      <div class="idx mono">01 / UPDATE</div>
+      <h3>应用内更新</h3>
+      <p>版本清单、断点续传、SHA-256 校验、镜像回落与灰度放行，更新过程不离开应用。</p>
+    </div>
+    <div class="card">
+      <div class="idx mono">02 / SHELL</div>
+      <h3>Shizuku 增强</h3>
+      <p>免跳转的静默安装、批量停用与卸载、运行时权限授予与撤销，执行结果逐条回显。</p>
+    </div>
+    <div class="card">
+      <div class="idx mono">03 / INSPECT</div>
+      <h3>安装包体检</h3>
+      <p>读取任意 APK 的包名、版本、SDK 区间、权限数量与签名指纹，无需安装即可判断。</p>
+    </div>
+    <div class="card">
+      <div class="idx mono">04 / EXPORT</div>
+      <h3>应用提取与导出</h3>
+      <p>单包提取、批量提取、ZIP 归档与分享，含拆分 APK 的完整性处理。</p>
+    </div>
+  </div>
+
+  <div class="btnrow">
+    <a class="btn mono" href="https://lizyi.asia/yunlu/">下载最新版本</a>
+    <a class="btn ghost mono" href="https://lizyi.asia/yunlu/version.json">查看版本清单</a>
+    <a class="btn ghost mono" href="https://github.com/180lisilence/yunlu-room">源码仓库</a>
+  </div>
+
+  <div class="meta mono">
+    <div>PACKAGE <b>com.yunlu.kongjian</b></div>
+    <div>MIN SDK <b>24</b></div>
+    <div>TARGET SDK <b>35</b></div>
+    <div>CHANNEL <b>stable</b></div>
+  </div>
+
+  <footer>YUNLU SPACE · BUILT LOCALLY · NO TELEMETRY</footer>
+</div>
+</body>
+</html>

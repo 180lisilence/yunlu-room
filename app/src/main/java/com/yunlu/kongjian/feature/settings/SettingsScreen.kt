@@ -57,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.Intent
+import android.net.Uri
 import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.R
 import com.yunlu.kongjian.core.util.formatFileSize
@@ -541,6 +543,20 @@ fun SettingsScreen(
                     MonoKeyValue("UID", BuildConfig.VERSION_CODE.toString())
                     MonoKeyValue("DIST", "lizyi.asia/yunlu")
                     MonoKeyValue("SRC", "github.com/180lisilence")
+                    Hairline()
+                    MonoKeyValue("WEB", "lizyi.asia/yunlu/site")
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://lizyi.asia/yunlu/site/"),
+                                    )
+                                )
+                            }
+                        },
+                    ) { Text(stringResource(R.string.settings_open_site)) }
                 }
 
                 // ---- 08 inspect ---------------------------------------
