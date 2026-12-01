@@ -14,8 +14,8 @@ android {
         applicationId = "com.yunlu.kongjian"
         minSdk = 24
         targetSdk = 35
-        versionCode = 30033
-        versionName = "3.0.4.000"
+        versionCode = 30034
+        versionName = "3.0.4.001"
     }
 
     buildTypes {
@@ -90,4 +90,7 @@ dependencies {
 
     // No Worker is registered, so the runtime was dead weight (~280KB). Kept out
     // of the build until periodic tasks actually exist.
+
+    // Local JVM tests for the pure clean/update rules (`gradlew testReleaseUnitTest`).
+    testImplementation("junit:junit:4.13.2")
 }

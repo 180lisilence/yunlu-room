@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.yunlu.kongjian.BuildConfig
+import com.yunlu.kongjian.core.rules.CleanRules
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -177,8 +178,9 @@ class Updater @Inject constructor(
                         if (base.isNotBlank()) add("$base/$apkName")
                     }
                 }
-                // Built-in fallbacks: the same file under the /yunlu2/ path alias.
-                MIRROR_DIRS.forEach { base -> add(base + apkName) }
+                // Built-in fallbacks: the same file under the /yunlu2/ path alias,
+                // plus the GitHub release asset on a different host entirely.
+                APK_DIRS.forEach { base -> add(base + apkName) }
             }.distinct().filter { it != apkUrl }
             UpdateInfo(
                 versionCode = remoteCode,
@@ -212,7 +214,10 @@ class Updater @Inject constructor(
             if (cached != null && System.currentTimeMillis() - cachedAt < CACHE_MS) return cached
         }
         val name = if (channel == "beta") "version-beta.json" else "version.json"
-        val candidates = MIRROR_DIRS.map { it + name }
+        // Manifest is looked up on four hosts: the own nginx, its path alias,
+        // the GitHub Pages site and raw.githubusercontent. Only the nginx one
+        // is under our control, so losing it must not mean "no update entry".
+        val candidates = MANIFEST_DIRS.map { it + name }
         var body: String? = null
         var lastError: Throwable? = null
         for (url in candidates) {
@@ -436,28 +441,34 @@ class Updater @Inject constructor(
     }
 
     /** Numeric segment comparison, e.g. "3.0.0.004" > "3.0.0.003". */
-    private fun compareVersion(a: String, b: String): Int {
-        val left = a.split('.').map { it.toIntOrNull() ?: 0 }
-        val right = b.split('.').map { it.toIntOrNull() ?: 0 }
-        val size = maxOf(left.size, right.size)
-        for (i in 0 until size) {
-            val x = left.getOrElse(i) { 0 }
-            val y = right.getOrElse(i) { 0 }
-            if (x != y) return if (x > y) 1 else -1
-        }
-        return 0
-    }
+    private fun compareVersion(a: String, b: String): Int = CleanRules.compareVersion(a, b)
 
     companion object {
         const val MANIFEST_DIR = "https://lizyi.asia/yunlu/"
         const val MANIFEST_URL = MANIFEST_DIR + "version.json"
 
         /**
-         * Base URLs tried in order for both the manifest and the APK. The second
-         * entry is the same file served through the /yunlu2/ nginx path alias, so
-         * a broken path rule or a partially failed deploy still resolves.
+         * Manifest hosts, tried in order. Two are our own nginx (same machine,
+         * different path rules), two live on GitHub, so one datacenter outage
+         * cannot take the update entry away entirely.
          */
-        val MIRROR_DIRS = listOf(MANIFEST_DIR, "https://lizyi.asia/yunlu2/")
+        val MANIFEST_DIRS = listOf(
+            MANIFEST_DIR,
+            "https://lizyi.asia/yunlu2/",
+            "https://180lisilence.github.io/yunlu-room/",
+            "https://raw.githubusercontent.com/180lisilence/yunlu-room/main/docs/",
+        )
+
+        /**
+         * APK hosts for the resumable download. The GitHub entry points at the
+         * latest release asset with the same file name, so a fallback download
+         * still passes the sha256 check in the manifest.
+         */
+        val APK_DIRS = listOf(
+            MANIFEST_DIR,
+            "https://lizyi.asia/yunlu2/",
+            "https://github.com/180lisilence/yunlu-room/releases/latest/download/",
+        )
         private const val PREFS = "yunlu_update_prefs"
         private const val KEY_IGNORED = "ignored_version_code"
         private const val KEY_WIFI_ONLY = "wifi_only"

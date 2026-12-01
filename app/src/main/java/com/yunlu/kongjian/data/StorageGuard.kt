@@ -2,6 +2,7 @@ package com.yunlu.kongjian.data
 
 import android.content.Context
 import android.os.Environment
+import com.yunlu.kongjian.core.rules.CleanRules
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,16 +37,8 @@ class SafeStore @Inject constructor(@ApplicationContext private val context: Con
     fun whitelist(): List<String> =
         (prefs.getStringSet(KEY_WHITE, emptySet()) ?: emptySet()).sorted()
 
-    fun isExcluded(path: String): Boolean {
-        val all = prefs.getStringSet(KEY_WHITE, emptySet()) ?: emptySet()
-        if (all.isEmpty()) return false
-        for (entry in all) {
-            if (path == entry) return true
-            val prefix = if (entry.endsWith("/")) entry else "$entry/"
-            if (path.startsWith(prefix)) return true
-        }
-        return false
-    }
+    fun isExcluded(path: String): Boolean =
+        CleanRules.matchesExclude(path, prefs.getStringSet(KEY_WHITE, emptySet()) ?: emptySet())
 
     fun addExclude(path: String) {
         if (path.isBlank()) return
@@ -215,8 +208,8 @@ class JunkTrash @Inject constructor(@ApplicationContext private val context: Con
     }
 
     /** Drops entries older than the retention window. */
-    fun purgeOlderThan(days: Long = RETENTION_DAYS): Int {
-        val cutoff = System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L
+    fun purgeOlderThan(days: Long = CleanRules.TRASH_RETENTION_DAYS): Int {
+        val cutoff = CleanRules.retentionCutoff(System.currentTimeMillis(), days)
         val all = entries()
         val stale = all.filter { it.deletedAt < cutoff }
         if (stale.isEmpty()) return 0
@@ -260,7 +253,6 @@ class JunkTrash @Inject constructor(@ApplicationContext private val context: Con
 
     private companion object {
         const val TRASH_DIR = ".yunlu_trash"
-        const val RETENTION_DAYS = 7L
     }
 }
 

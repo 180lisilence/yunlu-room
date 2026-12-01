@@ -3,6 +3,7 @@ package com.yunlu.kongjian.data
 import android.content.Context
 import android.os.Environment
 import androidx.core.content.ContextCompat
+import com.yunlu.kongjian.core.rules.CleanRules
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -312,13 +313,14 @@ class JunkScanner @Inject constructor(
             }
             for (group in byHash.values) {
                 if (group.size < 2) continue
-                val keep = group.minByOrNull { it.absolutePath.length } ?: group.first()
-                for (file in group) {
-                    if (file.absolutePath == keep.absolutePath) continue
+                // 保留哪一份由纯函数决定，规则有单测覆盖。
+                val keepIndex = CleanRules.pickKeeperIndex(group.map { it.absolutePath })
+                for ((index, file) in group.withIndex()) {
+                    if (index == keepIndex) continue
                     out.add(
                         JunkItem(
                             category = JunkCategory.DUPLICATE,
-                            label = "与「${keep.name}」重复",
+                            label = "与「${group[keepIndex].name}」重复",
                             path = file.absolutePath,
                             bytes = size,
                             isDirectory = false,
@@ -465,7 +467,7 @@ class JunkScanner @Inject constructor(
             }
             if (!child.isFile) continue
             val lower = child.name.lowercase()
-            if (ARCHIVE_EXT.none { lower.endsWith(it) }) continue
+            if (!CleanRules.isArchiveName(lower)) continue
             out.add(
                 JunkItem(
                     category = JunkCategory.ARCHIVE,
@@ -529,11 +531,6 @@ class JunkScanner @Inject constructor(
         /** User-facing roots a cleaner may walk; never `Android/` internals. */
         val SHARED_ROOTS = listOf(
             "Download", "DCIM", "Pictures", "Movies", "Documents", "tencent", "Music",
-        )
-
-        /** Extensions treated as "installer / archive" leftovers. */
-        val ARCHIVE_EXT = listOf(
-            ".apk", ".apks", ".xapk", ".zip", ".rar", ".7z", ".tar", ".gz",
         )
     }
 }
