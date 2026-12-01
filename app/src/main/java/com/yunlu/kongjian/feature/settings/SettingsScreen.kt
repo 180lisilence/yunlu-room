@@ -1,5 +1,6 @@
 package com.yunlu.kongjian.feature.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,6 +32,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -55,6 +59,11 @@ fun SettingsScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
     val ignoredVersion by viewModel.ignoredVersionCode.collectAsStateWithLifecycle()
+    val betaChannel by viewModel.betaChannel.collectAsStateWithLifecycle()
+    val history by viewModel.updateHistory.collectAsStateWithLifecycle()
+    val bundles by viewModel.bundles.collectAsStateWithLifecycle()
+    var bundleSheet by remember { mutableStateOf<ExtractedBundleItem?>(null) }
+    var themeMode by remember { mutableStateOf(com.yunlu.kongjian.core.util.UiPrefs.themeMode) }
 
     LaunchedEffect(cleared) {
         val count = cleared
@@ -261,6 +270,24 @@ fun SettingsScreen(
                         Switch(checked = wifiOnly, onCheckedChange = { viewModel.setWifiOnly(it) })
                     }
                     Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_beta_channel),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_beta_channel_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = betaChannel, onCheckedChange = { viewModel.setBetaChannel(it) })
+                    }
+                    Spacer(Modifier.height(8.dp))
                     if (ignoredVersion > 0) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(
@@ -288,6 +315,26 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.settings_history_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (history.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.settings_history_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        history.forEach { entry ->
+                            Text(
+                                text = "· $entry",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -314,7 +361,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     if (count > 0) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(8.dp))
                         Row {
                             androidx.compose.material3.TextButton(
                                 onClick = { viewModel.openExtractDir() },
@@ -325,6 +372,32 @@ fun SettingsScreen(
                                 onClick = { viewModel.clearExtracted() },
                             ) {
                                 Text(stringResource(R.string.settings_extracted_action))
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.extracted_item_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        bundles.forEach { item ->
+                            val info = item.info
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { bundleSheet = item }
+                                    .padding(vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = info?.apkFile?.name ?: item.dir.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = (info?.versionName ?: "-") +
+                                        " · " + formatFileSize(context, info?.sizeBytes ?: 0L),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -339,6 +412,28 @@ fun SettingsScreen(
                         text = stringResource(R.string.settings_theme_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.theme_mode_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row {
+                        listOf(
+                            R.string.theme_mode_follow,
+                            R.string.theme_mode_light,
+                            R.string.theme_mode_dark,
+                        ).forEachIndexed { index, labelRes ->
+                            FilterChip(
+                                selected = themeMode == index,
+                                onClick = {
+                                    com.yunlu.kongjian.core.util.UiPrefs.setThemeMode(index)
+                                    themeMode = index
+                                },
+                                label = { Text(stringResource(labelRes)) },
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -363,6 +458,74 @@ fun SettingsScreen(
                             enabled = android.os.Build.VERSION.SDK_INT >=
                                 android.os.Build.VERSION_CODES.S,
                         )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_compact),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_compact_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        var compact by remember {
+                            mutableStateOf(com.yunlu.kongjian.core.util.UiPrefs.compactRows)
+                        }
+                        Switch(
+                            checked = compact,
+                            onCheckedChange = {
+                                com.yunlu.kongjian.core.util.UiPrefs.setCompactRows(it)
+                                compact = it
+                            },
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_entry_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Row {
+                        TextButton(
+                            onClick = {
+                                val intent = android.content.Intent(
+                                    android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                ).apply {
+                                    putExtra(
+                                        android.provider.Settings.EXTRA_APP_PACKAGE,
+                                        context.packageName,
+                                    )
+                                }
+                                runCatching { context.startActivity(intent) }
+                            },
+                        ) {
+                            Text(stringResource(R.string.settings_entry_notification))
+                        }
+                        TextButton(
+                            onClick = {
+                                val intent = android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:" + context.packageName),
+                                ).apply {
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            },
+                        ) {
+                            Text(stringResource(R.string.settings_entry_autostart))
+                        }
                     }
                 }
             }
@@ -399,5 +562,95 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    // ---- per-bundle detail sheet ----------------------------------------
+    val sheetItem = bundleSheet
+    if (sheetItem != null) {
+        val info = sheetItem.info
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { bundleSheet = null },
+            title = { Text(stringResource(R.string.extracted_detail_title)) },
+            text = {
+                Column {
+                    DetailLine(stringResource(R.string.extracted_detail_package), info?.packageName ?: "-")
+                    DetailLine(stringResource(R.string.extracted_detail_version), info?.versionName ?: "-")
+                    DetailLine(
+                        stringResource(R.string.extracted_detail_size),
+                        formatFileSize(context, info?.sizeBytes ?: 0L),
+                    )
+                    DetailLine(
+                        stringResource(R.string.extracted_detail_time),
+                        com.yunlu.kongjian.core.util.formatDateTime(info?.modifiedAt ?: 0L),
+                    )
+                    DetailLine(
+                        stringResource(R.string.extracted_detail_sign),
+                        info?.signatures?.firstOrNull()?.sha256 ?: "-",
+                        mono = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val intent = viewModel.buildInstallIntent(sheetItem.dir)
+                        if (intent != null) {
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.detail_cannot_launch)
+                                    )
+                                }
+                            }
+                        } else {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.extract_no_share)
+                                )
+                            }
+                        }
+                        bundleSheet = null
+                    },
+                ) {
+                    Text(stringResource(R.string.extracted_detail_install))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            viewModel.deleteBundle(sheetItem.dir)
+                            bundleSheet = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.extracted_deleted)
+                                )
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.extracted_detail_delete))
+                    }
+                    TextButton(onClick = { bundleSheet = null }) {
+                        Text(stringResource(R.string.extract_close))
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String, mono: Boolean = false) {
+    Column(modifier = Modifier.padding(vertical = 3.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = if (mono) androidx.compose.ui.text.font.FontFamily.Monospace else null,
+        )
     }
 }

@@ -639,6 +639,29 @@ private fun DetailContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    } else {
+                        val dangerousCount = detail.permissions.count { it.dangerous }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.detail_permission_danger_count,
+                                    dangerousCount,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (dangerousCount > 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onAppInfo) {
+                                Text(stringResource(R.string.detail_open_permission_settings))
+                            }
+                        }
                     }
                 }
             }

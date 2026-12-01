@@ -25,7 +25,13 @@ private val DarkColors = darkColorScheme(
 
 @Composable
 fun AppManagerTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = com.yunlu.kongjian.core.util.UiPrefs.let {
+        when (it.themeMode) {
+            1 -> false
+            2 -> true
+            else -> isSystemInDarkTheme()
+        }
+    },
     // Dynamic color reads wallpaper colors synchronously on the main thread; on
     // some ROMs this call blocks long enough that the system splash screen
     // never goes away (app appears stuck at the launcher icon). Default OFF.

@@ -160,8 +160,9 @@ class AppDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val outcome = runCatching {
                 val resolver = appContext.contentResolver
+                val info = extractor.inspect(dir)
                 resolver.openOutputStream(uri)?.let { out ->
-                    extractor.writeZip(dir, out).getOrThrow()
+                    extractor.writeZip(dir, out, info.checksumText()).getOrThrow()
                 } ?: error("无法写入目标位置")
             }
             _extractState.value = _extractState.value.copy(

@@ -20,6 +20,7 @@ import javax.inject.Inject
 @HiltViewModel
 class StorageViewModel @Inject constructor(
     private val repository: AppRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
     private val _device = MutableStateFlow<DeviceStorage?>(null)
@@ -31,12 +32,25 @@ class StorageViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    /** Daily used-storage snapshots: 7-day and 30-day windows (oldest first). */
+    private val _trend7 = MutableStateFlow<List<com.yunlu.kongjian.core.util.StoragePoint>>(emptyList())
+    val trend7: StateFlow<List<com.yunlu.kongjian.core.util.StoragePoint>> = _trend7.asStateFlow()
+
+    private val _trend30 = MutableStateFlow<List<com.yunlu.kongjian.core.util.StoragePoint>>(emptyList())
+    val trend30: StateFlow<List<com.yunlu.kongjian.core.util.StoragePoint>> = _trend30.asStateFlow()
+
     init { load() }
 
     fun load() {
         viewModelScope.launch {
             _isLoading.value = true
-            _device.value = runCatching { repository.queryDeviceStorage() }.getOrNull()
+            val device = runCatching { repository.queryDeviceStorage() }.getOrNull()
+            _device.value = device
+            if (device != null) {
+                com.yunlu.kongjian.core.util.StorageHistory.record(appContext, device.usedBytes)
+            }
+            _trend30.value = com.yunlu.kongjian.core.util.StorageHistory.lastDays(appContext, 30)
+            _trend7.value = _trend30.value.takeLast(7)
             val apps = runCatching { repository.loadApps() }.getOrDefault(emptyList())
             val footprints = runCatching { repository.queryAllStorage() }.getOrDefault(emptyMap())
             var userTotal = 0L

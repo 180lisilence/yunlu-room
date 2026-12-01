@@ -490,6 +490,9 @@ private fun AppRow(
     onDetail: () -> Unit,
 ) {
     val context = LocalContext.current
+    val compact = com.yunlu.kongjian.core.util.UiPrefs.compactRows
+    val rowVertical = if (compact) 4.dp else 10.dp
+    val iconSize = if (compact) 32.dp else 44.dp
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (selected) {
@@ -505,10 +508,10 @@ private fun AppRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = rowVertical),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppIcon(app)
+            AppIcon(app, iconSize)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -573,9 +576,11 @@ private fun AppRow(
 @Composable
 private fun AppIcon(app: AppInfo, size: Dp = 44.dp) {
     val bitmap = app.icon
-    if (bitmap != null) {
+    // Converting Bitmap -> ImageBitmap is not free; only do it once per icon.
+    val image = remember(bitmap) { bitmap?.asImageBitmap() }
+    if (image != null) {
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = image,
             contentDescription = app.label,
             modifier = Modifier.size(size),
         )

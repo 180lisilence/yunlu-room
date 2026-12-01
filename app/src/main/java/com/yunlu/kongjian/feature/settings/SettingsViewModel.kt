@@ -28,6 +28,10 @@ class SettingsViewModel @Inject constructor(
     /** extracted bundle count to total bytes on disk. */
     val bundleSummary: StateFlow<Pair<Int, Long>> = _bundleSummary.asStateFlow()
 
+    private val _bundles = MutableStateFlow<List<ExtractedBundleItem>>(emptyList())
+    /** Every extracted bundle with its inner APK metadata (for the detail sheet). */
+    val bundles: StateFlow<List<ExtractedBundleItem>> = _bundles.asStateFlow()
+
     private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
@@ -39,6 +43,12 @@ class SettingsViewModel @Inject constructor(
 
     private val _ignoredVersionCode = MutableStateFlow(updater.ignoredVersionCode)
     val ignoredVersionCode: StateFlow<Int> = _ignoredVersionCode.asStateFlow()
+
+    private val _betaChannel = MutableStateFlow(updater.channel == "beta")
+    val betaChannel: StateFlow<Boolean> = _betaChannel.asStateFlow()
+
+    private val _history = MutableStateFlow(updater.updateHistory())
+    val updateHistory: StateFlow<List<String>> = _history.asStateFlow()
 
     private val _openDirResult = MutableSharedFlow<OpenDirResult>(extraBufferCapacity = 1)
     val openDirResult: SharedFlow<OpenDirResult> = _openDirResult.asSharedFlow()
@@ -54,6 +64,20 @@ class SettingsViewModel @Inject constructor(
                 dir.listFiles()?.sumOf { it.length() } ?: 0L
             }
             _bundleSummary.value = bundles.size to total
+            _bundles.value = bundles.map { dir ->
+                ExtractedBundleItem(dir, runCatching { extractor.inspect(dir) }.getOrNull())
+            }
+        }
+    }
+
+    /** Install an already-extracted APK via the system installer. */
+    fun buildInstallIntent(dir: java.io.File): Intent? = extractor.buildInstallIntent(dir)
+
+    /** Delete one extracted bundle. */
+    fun deleteBundle(dir: java.io.File) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { dir.deleteRecursively() }
+            refresh()
         }
     }
 
@@ -102,7 +126,7 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _updateState.value = UpdateUiState.Checking
-            updater.check().onSuccess { info ->
+            updater.check(force = true).onSuccess { info ->
                 if (info == null) {
                     _updateState.value = UpdateUiState.UpToDate(BuildConfig.VERSION_NAME)
                     return@onSuccess
@@ -156,6 +180,17 @@ class SettingsViewModel @Inject constructor(
         updater.ignoredVersionCode = 0
         _ignoredVersionCode.value = 0
     }
+
+    fun setBetaChannel(enabled: Boolean) {
+        updater.channel = if (enabled) "beta" else "stable"
+        _betaChannel.value = enabled
+        _updateState.value = UpdateUiState.Idle
+        _history.value = updater.updateHistory()
+    }
+
+    fun refreshHistory() {
+        _history.value = updater.updateHistory()
+    }
 }
 
 /** Outcome of "open extract dir". */
@@ -164,6 +199,12 @@ sealed interface OpenDirResult {
     data object NoIntent : OpenDirResult
     data class Ready(val intent: Intent) : OpenDirResult
 }
+
+/** One row of the "already extracted APKs" list. */
+data class ExtractedBundleItem(
+    val dir: java.io.File,
+    val info: com.yunlu.kongjian.data.ExtractedApkInfo?,
+)
 
 /** State machine of the in-app updater. */
 sealed interface UpdateUiState {

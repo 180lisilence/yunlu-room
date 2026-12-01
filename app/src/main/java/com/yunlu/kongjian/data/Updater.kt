@@ -12,6 +12,7 @@ import com.yunlu.kongjian.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -33,6 +34,10 @@ data class UpdateInfo(
 /** Raised when a download is blocked by the "Wi-Fi only" preference. */
 class WifiOnlyBlockedException :
     Exception("已开启「仅 Wi-Fi 下载」，当前网络为移动数据")
+
+/** Raised before downloading when the device lacks free space. */
+class InsufficientSpaceException(requiredBytes: Long, availableBytes: Long) :
+    Exception("存储空间不足：需要 ${requiredBytes / 1024 / 1024} MB，可用 ${availableBytes / 1024 / 1024} MB")
 
 /**
  * In-app updater driven by a static manifest on the release host
@@ -68,6 +73,28 @@ class Updater @Inject constructor(
             prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
         }
 
+    /** "stable" (default) or "beta". Beta reads version-beta.json with a fallback. */
+    var channel: String
+        get() = prefs.getString(KEY_CHANNEL, "stable") ?: "stable"
+        set(value) {
+            prefs.edit().putString(KEY_CHANNEL, value).apply()
+        }
+
+    /** Records of builds this app has been offered, newest first (max 5). */
+    fun updateHistory(): List<String> = runCatching {
+        val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
+        val array = JSONArray(raw)
+        (0 until array.length()).map { array.getString(it) }
+    }.getOrDefault(emptyList())
+
+    private fun rememberHistory(info: UpdateInfo) {
+        val entry = "v${info.versionName}（${info.versionCode}）"
+        val kept = (updateHistory() - entry).take(4)
+        val array = JSONArray()
+        (listOf(entry) + kept).forEach { array.put(it) }
+        prefs.edit().putString(KEY_HISTORY, array.toString()).apply()
+    }
+
     fun isOnUnmeteredNetwork(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return true
@@ -78,9 +105,9 @@ class Updater @Inject constructor(
     }
 
     /** Returns null when already up to date (or the version was skipped). */
-    suspend fun check(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
+    suspend fun check(force: Boolean = false): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val json = JSONObject(httpGet(MANIFEST_URL))
+            val json = JSONObject(loadManifest(force))
             val remoteCode = json.optInt("versionCode", 0)
             if (remoteCode in 1..BuildConfig.VERSION_CODE) return@runCatching null
             if (remoteCode > 0 && remoteCode == ignoredVersionCode) return@runCatching null
@@ -103,8 +130,29 @@ class Updater @Inject constructor(
                 apkUrl = apkUrl,
                 sizeBytes = json.optLong("size", 0L),
                 sha256 = json.optString("sha256").trim().lowercase(),
-            )
+            ).also { rememberHistory(it) }
         }
+    }
+
+    /** Reads the manifest for the current channel, with a 30-minute cache. */
+    private fun loadManifest(force: Boolean): String {
+        if (!force) {
+            val cachedAt = prefs.getLong(KEY_CACHE_TIME, 0L)
+            val cached = prefs.getString(KEY_CACHE_JSON, null)
+            if (cached != null && System.currentTimeMillis() - cachedAt < CACHE_MS) return cached
+        }
+        val body = if (channel == "beta") {
+            // Beta channel may not exist yet; fall back to the stable manifest.
+            runCatching { httpGet(MANIFEST_DIR + "version-beta.json") }
+                .getOrElse { httpGet(MANIFEST_URL) }
+        } else {
+            httpGet(MANIFEST_URL)
+        }
+        prefs.edit()
+            .putString(KEY_CACHE_JSON, body)
+            .putLong(KEY_CACHE_TIME, System.currentTimeMillis())
+            .apply()
+        return body
     }
 
     /**
@@ -117,6 +165,14 @@ class Updater @Inject constructor(
             if (wifiOnly && !isOnUnmeteredNetwork()) throw WifiOnlyBlockedException()
 
             val dir = File(context.filesDir, "${ApkExtractor.EXTRACT_DIR}/update").apply { mkdirs() }
+            // Refuse early rather than failing at 99%: need the APK plus ~20% headroom.
+            if (info.sizeBytes > 0) {
+                val available = android.os.StatFs(dir.absolutePath).availableBytes
+                val required = info.sizeBytes + info.sizeBytes / 5
+                if (available < required + APK_HEADROOM) {
+                    throw InsufficientSpaceException(required, available)
+                }
+            }
             val target = File(dir, "yunlu-space-v${info.versionName}.apk")
             val part = File(dir, "${target.name}.part")
 
@@ -280,6 +336,12 @@ class Updater @Inject constructor(
         private const val PREFS = "yunlu_update_prefs"
         private const val KEY_IGNORED = "ignored_version_code"
         private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_CHANNEL = "update_channel"
+        private const val KEY_HISTORY = "update_history"
+        private const val KEY_CACHE_JSON = "manifest_cache"
+        private const val KEY_CACHE_TIME = "manifest_cache_time"
         private const val MAX_RETRIES = 3
+        private const val CACHE_MS = 30L * 60 * 1000
+        private const val APK_HEADROOM = 20L * 1024 * 1024
     }
 }

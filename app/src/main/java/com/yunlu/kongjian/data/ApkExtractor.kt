@@ -209,7 +209,11 @@ class ApkExtractor @Inject constructor(
     }
 
     /** Pack every file of [dir] into a ZIP stream (used by the SAF "export zip" flow). */
-    suspend fun writeZip(dir: File, out: java.io.OutputStream): Result<Long> =
+    suspend fun writeZip(
+        dir: File,
+        out: java.io.OutputStream,
+        checksumText: String? = null,
+    ): Result<Long> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val files = dir.listFiles { f -> f.isFile }?.sortedBy { it.name }.orEmpty()
@@ -222,11 +226,70 @@ class ApkExtractor @Inject constructor(
                         zip.closeEntry()
                         total += file.length()
                     }
+                    if (!checksumText.isNullOrBlank()) {
+                        zip.putNextEntry(java.util.zip.ZipEntry("校验.txt"))
+                        zip.write(checksumText.toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
                     zip.finish()
                 }
                 total
             }
         }
+
+    /**
+     * Read metadata straight from the extracted APK file (not the installed
+     * package), so the detail sheet can show package name, version and the
+     * signing certificate, and verify the file is the build the user expects.
+     */
+    fun inspect(dir: File): ExtractedApkInfo {
+        val apk = dir.listFiles { f -> f.isFile && f.name.endsWith(".apk") }
+            ?.sortedBy { it.length() }
+            ?.lastOrNull()
+        if (apk == null) return ExtractedApkInfo()
+        val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val info = runCatching {
+            packageManager.getPackageArchiveInfo(apk.absolutePath, flag)
+        }.getOrNull()
+        val sigs = runCatching {
+            @Suppress("DEPRECATION")
+            val certs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info?.signingInfo?.apkContentsSigners ?: emptyArray()
+            } else {
+                info?.signatures ?: emptyArray()
+            }
+            val factory = java.security.cert.CertificateFactory.getInstance("X.509")
+            certs.map { signature ->
+                val der = signature.toByteArray()
+                val cert = factory.generateCertificate(der.inputStream()) as
+                    java.security.cert.X509Certificate
+                com.yunlu.kongjian.core.model.SignatureInfo(
+                    sha256 = digestHex("SHA-256", der),
+                    sha1 = digestHex("SHA-1", der),
+                    subject = cert.subjectDN.name,
+                    validFrom = cert.notBefore.time,
+                    validTo = cert.notAfter.time,
+                )
+            }.distinctBy { it.sha256 }
+        }.getOrDefault(emptyList())
+        return ExtractedApkInfo(
+            apkFile = apk,
+            packageName = info?.packageName ?: "",
+            versionName = info?.versionName ?: "",
+            sizeBytes = apk.length(),
+            modifiedAt = apk.lastModified(),
+            signatures = sigs,
+        )
+    }
+
+    private fun digestHex(algorithm: String, bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance(algorithm).digest(bytes)
+            .joinToString(":") { String.format("%02X", it) }
 
     /**
      * Share several bundles at once (list page batch export). APK dirs may each
@@ -253,6 +316,16 @@ class ApkExtractor @Inject constructor(
             }
         }
         return Intent.createChooser(inner, chooserTitle)
+    }
+
+    /** Launch the system installer for an extracted APK (no download needed). */
+    fun buildInstallIntent(dir: File): Intent? {
+        val apk = dir.listFiles { f -> f.isFile && f.name.endsWith(".apk") }
+            ?.maxByOrNull { it.length() } ?: return null
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uriFor(apk), MIME_APK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
     }
 
     /** Previously extracted bundles, newest first — lets users re-share later. */
@@ -311,4 +384,31 @@ class ApkExtractor @Inject constructor(
 /** Outcome of publishing an extracted bundle to the public Download collection. */
 data class SaveResult(val count: Int = 0, val uri: Uri? = null, val error: String? = null) {
     val success: Boolean get() = error == null && count > 0
+}
+
+/** Metadata of an APK already sitting in the extraction dir. */
+data class ExtractedApkInfo(
+    val apkFile: File? = null,
+    val packageName: String = "",
+    val versionName: String = "",
+    val sizeBytes: Long = 0L,
+    val modifiedAt: Long = 0L,
+    val signatures: List<com.yunlu.kongjian.core.model.SignatureInfo> = emptyList(),
+) {
+    /** Text appended into the ZIP as 校验.txt. */
+    fun checksumText(): String = buildString {
+        appendLine("包名: ").appendLine(packageName.ifBlank { "-" })
+        appendLine("版本: ").appendLine(versionName.ifBlank { "-" })
+        appendLine("APK: ").appendLine(apkFile?.name ?: "-")
+        appendLine("大小: ").appendLine("$sizeBytes 字节")
+        signatures.firstOrNull()?.let {
+            appendLine("证书主体: ").appendLine(it.subject)
+            appendLine("证书 SHA-256: ").appendLine(it.sha256)
+            appendLine("证书 SHA-1: ").appendLine(it.sha1)
+        }
+        appendLine("导出时间: ").appendLine(
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                .format(java.util.Date())
+        )
+    }
 }

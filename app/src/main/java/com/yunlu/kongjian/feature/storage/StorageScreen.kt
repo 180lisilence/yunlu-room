@@ -31,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,9 @@ fun StorageScreen(
     val device by viewModel.device.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val trend7 by viewModel.trend7.collectAsStateWithLifecycle()
+    val trend30 by viewModel.trend30.collectAsStateWithLifecycle()
+    var trendDays by remember { mutableStateOf(7) }
 
     Scaffold(
         topBar = {
@@ -79,6 +85,13 @@ fun StorageScreen(
             item { DeviceCard(device = device, isLoading = isLoading) }
             item { SegmentCard(device = device, summary = summary) }
             item { SummaryCard(summary = summary) }
+            item {
+                TrendCard(
+                    points = if (trendDays == 7) trend7 else trend30,
+                    days = trendDays,
+                    onSelect = { trendDays = it },
+                )
+            }
         }
     }
 }
@@ -252,5 +265,91 @@ private fun StorageLine(label: String, value: Long, bold: Boolean = false) {
             text = formatFileSize(LocalContext.current, value),
             style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
         )
+    }
+}
+
+/** 7/30-day used-storage bars, fed by the local daily snapshots. */
+@Composable
+private fun TrendCard(
+    points: List<com.yunlu.kongjian.core.util.StoragePoint>,
+    days: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.storage_trend_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row {
+                androidx.compose.material3.FilterChip(
+                    selected = days == 7,
+                    onClick = { onSelect(7) },
+                    label = { Text(stringResource(R.string.storage_trend_7)) },
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = days == 30,
+                    onClick = { onSelect(30) },
+                    label = { Text(stringResource(R.string.storage_trend_30)) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            if (points.size < 2) {
+                Text(
+                    text = stringResource(R.string.storage_trend_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val floor = points.minOf { it.usedBytes }
+                val ceil = points.maxOf { it.usedBytes }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+                ) {
+                    points.forEach { point ->
+                        val ratio = if (ceil > floor) {
+                            ((point.usedBytes - floor).toFloat() / (ceil - floor).toFloat())
+                                .coerceIn(0.08f, 1f)
+                        } else {
+                            1f
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 1.dp)
+                                .fillMaxHeight(ratio)
+                                .background(
+                                    MaterialTheme.colorScheme.primary,
+                                    RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
+                                ),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = points.first().day.takeLast(5),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = formatFileSize(context, points.last().usedBytes),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Text(
+                        text = points.last().day.takeLast(5),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
