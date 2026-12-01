@@ -32,6 +32,7 @@ import androidx.navigation.navArgument
 import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
 import com.yunlu.kongjian.feature.home.HomeShell
 import com.yunlu.kongjian.feature.clean.SpaceCleanScreen
+import com.yunlu.kongjian.feature.privacy.PrivacyScreen
 import com.yunlu.kongjian.feature.settings.SettingsScreen
 import com.yunlu.kongjian.feature.storage.StorageScreen
 import com.yunlu.kongjian.feature.usage.UsageScreen
@@ -82,7 +83,13 @@ class MainActivity : ComponentActivity() {
                                 AppDetailScreen(onBack = { navController.popBackStack() })
                             }
                             composable("settings") {
-                                SettingsScreen(onBack = { navController.popBackStack() })
+                                SettingsScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenPrivacy = { navController.navigate("privacy") },
+                                )
+                            }
+                            composable("privacy") {
+                                PrivacyScreen(onBack = { navController.popBackStack() })
                             }
                             composable("storage") {
                                 StorageScreen(onBack = { navController.popBackStack() })

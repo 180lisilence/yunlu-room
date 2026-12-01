@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,7 +33,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,8 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yunlu.kongjian.data.CleanRecord
 import com.yunlu.kongjian.data.JunkItem
 import com.yunlu.kongjian.data.MessengerKind
+import com.yunlu.kongjian.data.TrashEntry
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val ICON_GREEN = Color(0xFF2ED3A2)
 private val ICON_BLUE = Color(0xFF4F8BFF)
@@ -99,9 +107,16 @@ fun SpaceCleanScreen(
                 modifier = Modifier.padding(padding),
                 onBack = { section = null },
                 onToggle = viewModel::toggle,
-                onDelete = { viewModel.deleteSection(it) },
+                onDelete = { viewModel.requestDelete(it) },
                 onOpenApp = viewModel::openAppInfo,
                 onUninstall = viewModel::uninstall,
+                onExclude = viewModel::exclude,
+                onRemoveExclude = viewModel::removeExclude,
+                onClearExcludes = viewModel::clearExcludes,
+                onRestore = viewModel::restoreEntry,
+                onPurgeTrash = viewModel::purgeTrash,
+                onClearLog = viewModel::clearLog,
+                onUndo = viewModel::undoLast,
             )
         } else {
             Column(
@@ -113,19 +128,29 @@ fun SpaceCleanScreen(
                 Hero(
                     reclaimableMb = state.reclaimable / 1024 / 1024,
                     reclaimable = state.reclaimable,
+                    enhanced = state.enhanced,
                 )
                 StorageBar(state.usedBytes, state.totalBytes, state.freeBytes, state.usedFraction)
 
+                EnhancedCard(
+                    enhanced = state.enhanced,
+                    sharedAccess = state.sharedAccess,
+                    onToggle = viewModel::setEnhanced,
+                )
+
+                if (state.canUndo) {
+                    UndoRow(onUndo = viewModel::undoLast, busy = state.scanning)
+                }
+
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    text = "深度清理",
+                    text = "应用管理",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 20.dp),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(6.dp))
-
                 CleanRow(
                     color = ICON_GREEN,
                     glyph = Glyph.SHIELD,
@@ -140,68 +165,121 @@ fun SpaceCleanScreen(
                     value = mb(state.uninstallBytes),
                     onClick = { section = CleanSection.UNINSTALL },
                 )
-                CleanRow(
-                    color = ICON_ORANGE,
-                    glyph = Glyph.DOC,
-                    title = "大文件清理",
-                    value = mb(state.bigBytes),
-                    onClick = { section = CleanSection.BIG_FILE },
-                )
-                CleanRow(
-                    color = ICON_PURPLE,
-                    glyph = Glyph.COPY,
-                    title = "重复文件",
-                    value = mb(state.duplicateBytes),
-                    onClick = { section = CleanSection.DUPLICATE },
-                )
-                CleanRow(
-                    color = ICON_CYAN,
-                    glyph = Glyph.FOLDER,
-                    title = "空文件夹",
-                    value = "${state.emptyDirCount} 个",
-                    onClick = { section = CleanSection.EMPTY_DIR },
-                )
-                CleanRow(
-                    color = ICON_GREEN,
-                    glyph = Glyph.TRASH,
-                    title = "卸载残留",
-                    value = mb(state.residualBytes),
-                    onClick = { section = CleanSection.RESIDUAL },
-                )
-                CleanRow(
-                    color = ICON_BLUE,
-                    glyph = Glyph.BOX,
-                    title = "安装包与压缩包",
-                    value = mb(state.archiveBytes),
-                    onClick = { section = CleanSection.ARCHIVE },
-                )
 
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    text = "手机管家",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    HouseCard(
-                        title = "微信专清",
-                        bytes = state.wechatBytes,
-                        tint = Color(0xFF2FA35C),
-                        modifier = Modifier.weight(1f),
-                        onClick = { section = CleanSection.WECHAT },
+                if (state.enhanced) {
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "深度清理",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    HouseCard(
-                        title = "QQ 专清",
-                        bytes = state.qqBytes,
-                        tint = Color(0xFF3D74C9),
-                        modifier = Modifier.weight(1f),
-                        onClick = { section = CleanSection.QQ },
+                    Spacer(Modifier.height(6.dp))
+                    CleanRow(
+                        color = ICON_ORANGE,
+                        glyph = Glyph.DOC,
+                        title = "大文件清理",
+                        value = mb(state.bigBytes),
+                        onClick = { section = CleanSection.BIG_FILE },
+                    )
+                    CleanRow(
+                        color = ICON_PURPLE,
+                        glyph = Glyph.COPY,
+                        title = "重复文件",
+                        value = mb(state.duplicateBytes),
+                        onClick = { section = CleanSection.DUPLICATE },
+                    )
+                    CleanRow(
+                        color = ICON_CYAN,
+                        glyph = Glyph.FOLDER,
+                        title = "空文件夹",
+                        value = "${state.emptyDirCount} 个",
+                        onClick = { section = CleanSection.EMPTY_DIR },
+                    )
+                    CleanRow(
+                        color = ICON_GREEN,
+                        glyph = Glyph.TRASH,
+                        title = "卸载残留",
+                        value = mb(state.residualBytes),
+                        onClick = { section = CleanSection.RESIDUAL },
+                    )
+                    CleanRow(
+                        color = ICON_BLUE,
+                        glyph = Glyph.BOX,
+                        title = "安装包与压缩包",
+                        value = mb(state.archiveBytes),
+                        onClick = { section = CleanSection.ARCHIVE },
+                    )
+
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "手机管家",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        HouseCard(
+                            title = "微信专清",
+                            bytes = state.wechatBytes,
+                            tint = Color(0xFF2FA35C),
+                            modifier = Modifier.weight(1f),
+                            onClick = { section = CleanSection.WECHAT },
+                        )
+                        HouseCard(
+                            title = "QQ 专清",
+                            bytes = state.qqBytes,
+                            tint = Color(0xFF3D74C9),
+                            modifier = Modifier.weight(1f),
+                            onClick = { section = CleanSection.QQ },
+                        )
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "回收站与记录",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    CleanRow(
+                        color = ICON_ORANGE,
+                        glyph = Glyph.BOX,
+                        title = "回收站",
+                        value = if (state.trash.isEmpty()) "空" else {
+                            "${state.trash.size} 项 · ${mb(state.trashBytes)}"
+                        },
+                        onClick = { section = CleanSection.TRASH },
+                    )
+                    CleanRow(
+                        color = ICON_BLUE,
+                        glyph = Glyph.DOC,
+                        title = "清理记录",
+                        value = if (state.logs.isEmpty()) "空" else "${state.logs.size} 次",
+                        onClick = { section = CleanSection.LOG },
+                    )
+                    CleanRow(
+                        color = ICON_CYAN,
+                        glyph = Glyph.FOLDER,
+                        title = "排除项",
+                        value = if (state.whitelist.isEmpty()) "未设置" else "${state.whitelist.size} 条",
+                        onClick = { section = CleanSection.WHITELIST },
+                    )
+                } else {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "基础模式：应用列表、权限、系统卸载照常可用；清理、专清与残留扫描需要开启增强模式。",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 }
 
@@ -232,13 +310,88 @@ fun SpaceCleanScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(24.dp))
             }
+        }
+
+        // 首次进入说明：讲清基础/增强两种模式分别要什么权限，避免一上来就弹系统授权页。
+        if (state.introVisible) {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissIntro,
+                title = { Text("先选一种模式") },
+                text = {
+                    Column {
+                        Text(
+                            text = "基础模式：应用列表、权限查看、签名指纹、系统卸载都能用，不申请任何特殊权限。",
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "增强模式：额外申请「所有文件访问」，用于垃圾清理、重复文件、卸载残留、微信/QQ 专清。所有扫描与删除都在本机完成，不上传任何数据。",
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "清理会先把内容移到回收站，7 天内可恢复；随时可以在设置里退回基础模式。",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.dismissIntro()
+                            viewModel.setEnhanced(true)
+                        },
+                    ) { Text("开启增强模式") }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::dismissIntro) { Text("先用基础模式") }
+                },
+            )
+        }
+
+        // 二次确认：把即将移动的条数、体积和前几条完整路径摆出来。
+        val pending = state.pending
+        if (pending != null) {
+            AlertDialog(
+                onDismissRequest = viewModel::cancelDelete,
+                title = { Text("确认清理 ${pending.count} 项？") },
+                text = {
+                    Column(modifier = Modifier.height(300.dp)) {
+                        Text(
+                            text = "将移动 ${mb(pending.bytes)} 到回收站（保留 7 天，可恢复）。",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            pending.paths.forEach { path ->
+                                Text(
+                                    text = path,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = viewModel::confirmDelete) { Text("移动并清理") }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::cancelDelete) { Text("取消") }
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun Hero(reclaimableMb: Long, reclaimable: Long) {
+private fun Hero(reclaimableMb: Long, reclaimable: Long, enhanced: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -266,16 +419,79 @@ private fun Hero(reclaimableMb: Long, reclaimable: Long) {
         Spacer(Modifier.width(14.dp))
         Column {
             Text(
-                text = if (reclaimable > 0) "可以清理出 ${reclaimableMb} MB" else "手机很干净",
+                text = when {
+                    !enhanced -> "基础模式"
+                    reclaimable > 0 -> "可以清理出 ${reclaimableMb} MB"
+                    else -> "手机很干净"
+                },
                 fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "深度清理可释放更多空间",
+                text = if (enhanced) "深度清理可释放更多空间" else "开启增强模式后才能扫描垃圾",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/**
+ * The base/enhanced switch. It sits at the top of the screen instead of hiding
+ * inside settings, because the choice changes what the whole page can do.
+ */
+@Composable
+private fun EnhancedCard(
+    enhanced: Boolean,
+    sharedAccess: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (enhanced) "增强模式" else "基础模式",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = when {
+                        enhanced && !sharedAccess -> "已开启，但还没拿到「所有文件访问」，扫描结果会为空"
+                        enhanced -> "扫描与清理已启用，删除先进回收站"
+                        else -> "只做应用管理；需扫描存储时再开启"
+                    },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = enhanced, onCheckedChange = onToggle)
+        }
+    }
+}
+
+@Composable
+private fun UndoRow(onUndo: () -> Unit, busy: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "上次清理的内容还在回收站，可撤销",
+            fontSize = 12.sp,
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onUndo, enabled = !busy) {
+            Text("撤销", fontSize = 12.sp)
         }
     }
 }
@@ -503,6 +719,13 @@ private fun SectionList(
     onDelete: (CleanSection) -> Unit,
     onOpenApp: (String) -> Unit,
     onUninstall: (String) -> Unit,
+    onExclude: (JunkItem) -> Unit,
+    onRemoveExclude: (String) -> Unit,
+    onClearExcludes: () -> Unit,
+    onRestore: (TrashEntry) -> Unit,
+    onPurgeTrash: () -> Unit,
+    onClearLog: () -> Unit,
+    onUndo: () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -516,12 +739,21 @@ private fun SectionList(
                 modifier = Modifier.weight(1f).clickable(onClick = onBack),
                 color = MaterialTheme.colorScheme.primary,
             )
-            if (section != CleanSection.UNINSTALL) {
+            if (section != CleanSection.UNINSTALL && !section.isReadOnly()) {
                 Button(
                     onClick = { onDelete(section) },
                     shape = RoundedCornerShape(4.dp),
                     enabled = !state.scanning,
                 ) { Text(if (state.scanning) "处理中…" else "清理选中项", fontSize = 12.sp) }
+            }
+            if (section == CleanSection.TRASH && state.trash.isNotEmpty()) {
+                TextButton(onClick = onPurgeTrash) { Text("清空回收站", fontSize = 12.sp) }
+            }
+            if (section == CleanSection.LOG && state.logs.isNotEmpty()) {
+                TextButton(onClick = onClearLog) { Text("清空记录", fontSize = 12.sp) }
+            }
+            if (section == CleanSection.WHITELIST && state.whitelist.isNotEmpty()) {
+                TextButton(onClick = onClearExcludes) { Text("全部移除", fontSize = 12.sp) }
             }
         }
 
@@ -536,13 +768,16 @@ private fun SectionList(
                 actionLabel = "卸载",
                 onAction = onUninstall,
             )
-            CleanSection.BIG_FILE -> JunkList(state.bigFiles, onToggle)
-            CleanSection.WECHAT -> JunkList(state.wechatItems, onToggle)
-            CleanSection.QQ -> JunkList(state.qqItems, onToggle)
-            CleanSection.DUPLICATE -> JunkList(state.duplicateFiles, onToggle)
-            CleanSection.EMPTY_DIR -> JunkList(state.emptyDirs, onToggle, unit = "个")
-            CleanSection.RESIDUAL -> JunkList(state.residualDirs, onToggle)
-            CleanSection.ARCHIVE -> JunkList(state.archives, onToggle)
+            CleanSection.BIG_FILE -> JunkList(state.bigFiles, onToggle, onExclude)
+            CleanSection.WECHAT -> JunkList(state.wechatItems, onToggle, onExclude)
+            CleanSection.QQ -> JunkList(state.qqItems, onToggle, onExclude)
+            CleanSection.DUPLICATE -> JunkList(state.duplicateFiles, onToggle, onExclude)
+            CleanSection.EMPTY_DIR -> JunkList(state.emptyDirs, onToggle, onExclude, unit = "个")
+            CleanSection.RESIDUAL -> JunkList(state.residualDirs, onToggle, onExclude)
+            CleanSection.ARCHIVE -> JunkList(state.archives, onToggle, onExclude)
+            CleanSection.TRASH -> TrashList(state.trash, onRestore)
+            CleanSection.LOG -> LogList(state.logs, onUndo)
+            CleanSection.WHITELIST -> WhitelistList(state.whitelist, onRemoveExclude)
         }
 
         state.message?.let {
@@ -556,6 +791,12 @@ private fun SectionList(
     }
 }
 
+private fun CleanSection.isReadOnly(): Boolean = when (this) {
+    CleanSection.TRASH, CleanSection.LOG, CleanSection.WHITELIST, CleanSection.APP_DATA,
+    CleanSection.UNINSTALL -> true
+    else -> false
+}
+
 private fun sectionTitle(section: CleanSection): String = when (section) {
     CleanSection.APP_DATA -> "应用数据"
     CleanSection.UNINSTALL -> "应用卸载"
@@ -566,6 +807,9 @@ private fun sectionTitle(section: CleanSection): String = when (section) {
     CleanSection.EMPTY_DIR -> "空文件夹"
     CleanSection.RESIDUAL -> "卸载残留"
     CleanSection.ARCHIVE -> "安装包与压缩包"
+    CleanSection.TRASH -> "回收站"
+    CleanSection.LOG -> "清理记录"
+    CleanSection.WHITELIST -> "排除项"
 }
 
 @Composable
@@ -614,7 +858,12 @@ private fun AppList(rows: List<CleanAppRow>, actionLabel: String, onAction: (Str
 }
 
 @Composable
-private fun JunkList(items: List<JunkItem>, onToggle: (String) -> Unit, unit: String? = null) {
+private fun JunkList(
+    items: List<JunkItem>,
+    onToggle: (String) -> Unit,
+    onExclude: ((JunkItem) -> Unit)? = null,
+    unit: String? = null,
+) {
     if (items.isEmpty()) {
         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             Text("没有扫到内容", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -653,10 +902,152 @@ private fun JunkList(items: List<JunkItem>, onToggle: (String) -> Unit, unit: St
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (onExclude != null) {
+                    TextButton(onClick = { onExclude(item) }) {
+                        Text("排除", fontSize = 11.sp)
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun TrashList(entries: List<TrashEntry>, onRestore: (TrashEntry) -> Unit) {
+    if (entries.isEmpty()) {
+        EmptyHint("回收站是空的。清理的内容会在这里保留 7 天。")
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+        items(entries, key = { it.id }) { entry ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.name,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${timeText(entry.deletedAt)} · ${entry.source}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = entry.originalPath,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = mb(entry.bytes),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { onRestore(entry) }) { Text("恢复", fontSize = 11.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogList(records: List<CleanRecord>, onUndo: () -> Unit) {
+    if (records.isEmpty()) {
+        EmptyHint("还没有清理记录。每次清理都会记下时间、项目数和具体路径。")
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+        items(records, key = { it.id }) { record ->
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${timeText(record.at)} · ${record.source}",
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${record.count} 项 · ${mb(record.bytes)}",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                record.paths.take(4).forEach { path ->
+                    Text(
+                        text = path,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (record.paths.size > 4) {
+                    Text(
+                        text = "等 ${record.paths.size} 项",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "记录只保存在本机",
+            fontSize = 11.sp,
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onUndo) { Text("撤销最近一次", fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun WhitelistList(paths: List<String>, onRemove: (String) -> Unit) {
+    if (paths.isEmpty()) {
+        EmptyHint("还没有排除项。清理列表里点「排除」即可让某个文件或目录不再出现。")
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+        items(paths, key = { it }) { path ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = path,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                TextButton(onClick = { onRemove(path) }) { Text("移除", fontSize = 11.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun timeText(ms: Long): String =
+    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ms))
 
 private fun gb(bytes: Long): String =
     "%.0f GB".format(bytes.toDouble() / 1024 / 1024 / 1024)

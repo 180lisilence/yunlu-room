@@ -7,9 +7,14 @@ import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunlu.kongjian.data.AppRepository
+import com.yunlu.kongjian.data.CleanLog
+import com.yunlu.kongjian.data.CleanRecord
 import com.yunlu.kongjian.data.JunkItem
 import com.yunlu.kongjian.data.JunkScanner
+import com.yunlu.kongjian.data.JunkTrash
 import com.yunlu.kongjian.data.MessengerKind
+import com.yunlu.kongjian.data.SafeStore
+import com.yunlu.kongjian.data.TrashEntry
 import com.yunlu.kongjian.data.shell.ShizukuBridge
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,6 +27,7 @@ import javax.inject.Inject
 
 enum class CleanSection {
     APP_DATA, UNINSTALL, BIG_FILE, WECHAT, QQ, DUPLICATE, EMPTY_DIR, RESIDUAL, ARCHIVE,
+    TRASH, LOG, WHITELIST,
 }
 
 data class CleanAppRow(
@@ -29,6 +35,14 @@ data class CleanAppRow(
     val label: String,
     val bytes: Long,
     val daysUnused: Int?,
+)
+
+/** What the confirmation sheet is about to do, shown before anything moves. */
+data class PendingClean(
+    val section: CleanSection,
+    val count: Int,
+    val bytes: Long,
+    val paths: List<String>,
 )
 
 data class CleanState(
@@ -48,6 +62,14 @@ data class CleanState(
     val residualDirs: List<JunkItem> = emptyList(),
     val archives: List<JunkItem> = emptyList(),
     val sharedAccess: Boolean = false,
+    val enhanced: Boolean = false,
+    val introVisible: Boolean = false,
+    val whitelist: List<String> = emptyList(),
+    val trash: List<TrashEntry> = emptyList(),
+    val trashBytes: Long = 0L,
+    val logs: List<CleanRecord> = emptyList(),
+    val pending: PendingClean? = null,
+    val canUndo: Boolean = false,
     val message: String? = null,
 ) {
     val usedBytes: Long get() = (totalBytes - freeBytes).coerceAtLeast(0L)
@@ -63,7 +85,7 @@ data class CleanState(
     val archiveBytes: Long get() = archives.sumOf { it.bytes }
     val emptyDirCount: Int get() = emptyDirs.size
 
-    /** What a full pass would reclaim: junk + big files + messenger copies + the new three. */
+    /** Junk totals only make sense once enhanced scans are allowed to run. */
     val reclaimable: Long
         get() = junkBytes + bigBytes + wechatBytes + qqBytes +
             duplicateBytes + residualBytes + archiveBytes
@@ -75,22 +97,42 @@ class SpaceCleanViewModel @Inject constructor(
     private val repository: AppRepository,
     private val scanner: JunkScanner,
     private val shizuku: ShizukuBridge,
+    private val safeStore: SafeStore,
+    private val trash: JunkTrash,
+    private val cleanLog: CleanLog,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CleanState())
     val state: StateFlow<CleanState> = _state
 
-    /** Paths the user ticked, shared across the two lists that allow selection. */
+    /** Paths the user ticked, shared across every list that allows selection. */
     private val selected = HashSet<String>()
 
-    fun refresh() {
+    /**
+     * [preserveMessage] keeps an action's own feedback line ("已清理 N 项…")
+     * instead of replacing it with the usual scan summary — otherwise the result
+     * of a delete or an undo would be wiped by the rescan that follows it.
+     */
+    fun refresh(preserveMessage: Boolean = false) {
         viewModelScope.launch {
+            val keptMessage = if (preserveMessage) _state.value.message else null
             _state.value = _state.value.copy(scanning = true, loading = true)
+            val enhanced = safeStore.enhanced
+            val hasAccess = scanner.hasSharedAccess()
+
             val storage = withContext(Dispatchers.IO) {
                 runCatching { repository.queryDeviceStorage() }.getOrNull()
             }
-            val junk = withContext(Dispatchers.IO) {
-                runCatching { scanner.scan() }.getOrDefault(emptyList())
+            // Sweeping stale trash on every open keeps the 7-day promise honest
+            // without a background job.
+            withContext(Dispatchers.IO) { runCatching { trash.purgeOlderThan() } }
+
+            val junk = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scan()) }.getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
             val caches = withContext(Dispatchers.IO) {
                 runCatching { repository.queryCachePerApp() }.getOrDefault(emptyMap())
@@ -104,27 +146,68 @@ class SpaceCleanViewModel @Inject constructor(
             val usage = withContext(Dispatchers.IO) {
                 runCatching { repository.queryUsageSince(30) }.getOrDefault(emptyMap())
             }
-            val big = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanBigFiles() }.getOrDefault(emptyList())
+            val big = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scanBigFiles()) }
+                        .getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
-            val wechat = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanMessenger(MessengerKind.WECHAT) }.getOrDefault(emptyList())
+            val wechat = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scanMessenger(MessengerKind.WECHAT)) }
+                        .getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
-            val qq = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanMessenger(MessengerKind.QQ) }.getOrDefault(emptyList())
+            val qq = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scanMessenger(MessengerKind.QQ)) }
+                        .getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
             val installedPackages = apps.map { it.packageName }.toSet()
-            val duplicates = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanDuplicates() }.getOrDefault(emptyList())
+            val duplicates = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scanDuplicates()) }
+                        .getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
-            val emptyDirs = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanEmptyDirs() }.getOrDefault(emptyList())
+            val emptyDirs = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scanEmptyDirs()) }
+                        .getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
-            val residuals = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanResiduals(installedPackages) }.getOrDefault(emptyList())
+            val residuals = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scanResiduals(installedPackages)) }
+                        .getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
-            val archives = withContext(Dispatchers.IO) {
-                runCatching { scanner.scanArchives() }.getOrDefault(emptyList())
+            val archives = if (enhanced && hasAccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching { safeStore.filter(scanner.scanArchives()) }
+                        .getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
+            }
+            val trashEntries = withContext(Dispatchers.IO) {
+                runCatching { trash.entries() }.getOrDefault(emptyList())
+            }
+            val records = withContext(Dispatchers.IO) {
+                runCatching { cleanLog.list() }.getOrDefault(emptyList())
             }
 
             val labels = apps.associate { it.packageName to it.label }
@@ -169,8 +252,19 @@ class SpaceCleanViewModel @Inject constructor(
                 emptyDirs = emptyDirs,
                 residualDirs = residuals,
                 archives = archives,
-                sharedAccess = scanner.hasSharedAccess(),
-                message = summarize(junk.size, big.size, wechat.size, qq.size),
+                sharedAccess = hasAccess,
+                enhanced = enhanced,
+                introVisible = !safeStore.introSeen,
+                whitelist = safeStore.whitelist(),
+                trash = trashEntries,
+                trashBytes = trashEntries.sumOf { it.bytes },
+                logs = records,
+                canUndo = records.isNotEmpty(),
+                message = keptMessage ?: if (enhanced && hasAccess) {
+                    summarize(junk.size, big.size, wechat.size, qq.size)
+                } else {
+                    null
+                },
             )
         }
     }
@@ -184,6 +278,8 @@ class SpaceCleanViewModel @Inject constructor(
         if (junk + big + wechat + qq == 0) return "没有扫到可以清理的内容"
         return "扫到 常规垃圾 $junk 项 · 大文件 $big 个 · 微信缓存 $wechat 项 · QQ 缓存 $qq 项"
     }
+
+    // ---- selection -------------------------------------------------------
 
     fun toggle(path: String) {
         if (!selected.add(path)) selected.remove(path)
@@ -221,58 +317,185 @@ class SpaceCleanViewModel @Inject constructor(
         }
     }
 
-    /** Deletes the ticked rows of one section and rescans afterwards. */
-    fun deleteSection(section: CleanSection) {
+    // ---- confirm / execute / undo ---------------------------------------
+
+    /**
+     * Step one of deleting: nothing is touched yet. The sheet shows how many
+     * entries and how many bytes, plus the first few full paths, because a
+     * cleaner that deletes on a single tap is one people stop trusting.
+     */
+    fun requestDelete(section: CleanSection) {
         val items = sectionItems(section).filter { it.checked }
         if (items.isEmpty()) {
             _state.value = _state.value.copy(message = "先勾选要清理的项目")
             return
         }
-        viewModelScope.launch {
-            _state.value = _state.value.copy(scanning = true)
-            val (freed, ok, failed) = withContext(Dispatchers.IO) {
-                runCatching { scanner.delete(items) }.getOrDefault(Triple(0L, 0, items.size))
-            }
-            items.forEach { selected.remove(it.path) }
-            _state.value = _state.value.copy(
-                scanning = false,
-                message = "清理完成：删除 $ok 项" +
-                    (if (failed > 0) "，$failed 项无权删除或被占用" else "") +
-                    "，释放 ${mb(freed)}",
-            )
-            refresh()
-        }
+        _state.value = _state.value.copy(
+            pending = PendingClean(
+                section = section,
+                count = items.size,
+                bytes = items.sumOf { it.bytes },
+                paths = items.map { it.path }.take(10),
+            ),
+        )
     }
 
-    /**
-     * "微信专清 / QQ 专清" one-tap path: everything found in that section is
-     * deleted. Kept as a separate action because the button reads as
-     * "clear all", and the per-item list is still there for careful users.
-     */
-    fun cleanMessenger(kind: MessengerKind) {
-        val section = if (kind == MessengerKind.WECHAT) CleanSection.WECHAT else CleanSection.QQ
-        val items = when (section) {
-            CleanSection.WECHAT -> _state.value.wechatItems
-            else -> _state.value.qqItems
-        }
+    fun cancelDelete() {
+        _state.value = _state.value.copy(pending = null)
+    }
+
+    /** Step two: move to trash (not unlink), record what moved, then rescan. */
+    fun confirmDelete() {
+        val pending = _state.value.pending ?: return
+        val items = sectionItems(pending.section).filter { it.checked }
         if (items.isEmpty()) {
-            _state.value = _state.value.copy(message = "没有找到${kind.title}可清理的缓存")
+            _state.value = _state.value.copy(pending = null, message = "没有可清理的项目")
             return
         }
         viewModelScope.launch {
+            _state.value = _state.value.copy(scanning = true, pending = null)
+            val moved = withContext(Dispatchers.IO) {
+                runCatching { trash.move(items, sectionTitle(pending.section)) }
+                    .getOrDefault(emptyList())
+            }
+            items.forEach { selected.remove(it.path) }
+            if (moved.isNotEmpty()) {
+                val record = CleanRecord(
+                    id = System.currentTimeMillis().toString(),
+                    at = System.currentTimeMillis(),
+                    source = sectionTitle(pending.section),
+                    count = moved.size,
+                    bytes = moved.sumOf { it.bytes },
+                    paths = moved.map { it.originalPath },
+                    entryIds = moved.map { it.id },
+                )
+                val freed = moved.sumOf { it.bytes }
+                withContext(Dispatchers.IO) { runCatching { cleanLog.add(record) } }
+                _state.value = _state.value.copy(
+                    scanning = false,
+                    message = "已清理 ${moved.size} 项，释放 ${mb(freed)}，可在回收站恢复（保留 7 天）",
+                )
+            } else {
+                _state.value = _state.value.copy(
+                    scanning = false,
+                    message = "没有清理成功，可能路径已不存在或无权限",
+                )
+            }
+            refresh(preserveMessage = true)
+        }
+    }
+
+    /** Reverts the most recent pass by moving its entries back. */
+    fun undoLast() {
+        val record = _state.value.logs.firstOrNull() ?: return
+        viewModelScope.launch {
             _state.value = _state.value.copy(scanning = true)
-            val (freed, ok, failed) = withContext(Dispatchers.IO) {
-                runCatching { scanner.delete(items) }.getOrDefault(Triple(0L, 0, items.size))
+            val restored = withContext(Dispatchers.IO) {
+                val entries = runCatching { trash.entries() }.getOrDefault(emptyList())
+                var ok = 0
+                for (id in record.entryIds) {
+                    val entry = entries.firstOrNull { it.id == id } ?: continue
+                    if (runCatching { trash.restore(entry) }.getOrDefault(false)) ok++
+                }
+                ok
+            }
+            withContext(Dispatchers.IO) { runCatching { cleanLog.remove(record.id) } }
+            _state.value = _state.value.copy(
+                scanning = false,
+                message = if (restored > 0) {
+                    "已恢复 $restored 项到原位置"
+                } else {
+                    "恢复失败，文件可能已被其他应用改动"
+                },
+            )
+            refresh(preserveMessage = true)
+        }
+    }
+
+    // ---- whitelist -------------------------------------------------------
+
+    fun exclude(item: JunkItem) {
+        safeStore.addExclude(item.path)
+        selected.remove(item.path)
+        _state.value = _state.value.copy(message = "已排除：${item.path}")
+        refresh(preserveMessage = true)
+    }
+
+    fun removeExclude(path: String) {
+        safeStore.removeExclude(path)
+        _state.value = _state.value.copy(message = "已移出排除项，下次扫描会重新出现")
+        refresh(preserveMessage = true)
+    }
+
+    fun clearExcludes() {
+        safeStore.clearExcludes()
+        _state.value = _state.value.copy(message = "排除项已全部移除")
+        refresh(preserveMessage = true)
+    }
+
+    // ---- trash -----------------------------------------------------------
+
+    fun restoreEntry(entry: TrashEntry) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { trash.restore(entry) }.getOrDefault(false)
+            }
+            _state.value = _state.value.copy(
+                message = if (ok) "已恢复到原位置" else "恢复失败，原位置可能已被占用",
+            )
+            refresh(preserveMessage = true)
+        }
+    }
+
+    fun purgeTrash() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(scanning = true)
+            val freed = withContext(Dispatchers.IO) {
+                runCatching { trash.purge() }.getOrDefault(0L)
             }
             _state.value = _state.value.copy(
                 scanning = false,
-                message = "${kind.title}完成：清理 $ok 项" +
-                    (if (failed > 0) "，$failed 项失败" else "") +
-                    "，释放 ${mb(freed)}",
+                message = "回收站已清空，释放 ${mb(freed)}（不可恢复）",
             )
-            refresh()
+            refresh(preserveMessage = true)
         }
     }
+
+    fun clearLog() {
+        cleanLog.clear()
+        _state.value = _state.value.copy(message = "清理记录已清空")
+        refresh(preserveMessage = true)
+    }
+
+    // ---- tiering ---------------------------------------------------------
+
+    /**
+     * Enhanced mode is an explicit opt-in. Turning it on without the system
+     * grant jumps to the permission page instead of silently doing nothing;
+     * turning it off keeps the app usable in base mode.
+     */
+    fun setEnhanced(on: Boolean) {
+        safeStore.enhanced = on
+        if (on && !scanner.hasSharedAccess()) {
+            requestAccess()
+            _state.value = _state.value.copy(
+                message = "开启增强模式需要「所有文件访问」权限，已跳到授权页",
+            )
+            refresh(preserveMessage = true)
+            return
+        }
+        _state.value = _state.value.copy(
+            message = if (on) "增强模式已开启" else "已切回基础模式，清理功能暂停",
+        )
+        refresh(preserveMessage = true)
+    }
+
+    fun dismissIntro() {
+        safeStore.introSeen = true
+        _state.value = _state.value.copy(introVisible = false)
+    }
+
+    // ---- app level actions ----------------------------------------------
 
     /** Opens the system app-info page, where the user can clear data/cache. */
     fun openAppInfo(packageName: String) {
@@ -323,12 +546,27 @@ class SpaceCleanViewModel @Inject constructor(
                 scanning = false,
                 message = "静默清理完成：成功 $ok 个" + (if (failed > 0) "，失败 $failed 个" else ""),
             )
-            refresh()
+            refresh(preserveMessage = true)
         }
     }
 
     fun clearMessage() {
         _state.value = _state.value.copy(message = null)
+    }
+
+    private fun sectionTitle(section: CleanSection): String = when (section) {
+        CleanSection.APP_DATA -> "应用数据"
+        CleanSection.UNINSTALL -> "应用卸载"
+        CleanSection.BIG_FILE -> "大文件清理"
+        CleanSection.WECHAT -> "微信专清"
+        CleanSection.QQ -> "QQ 专清"
+        CleanSection.DUPLICATE -> "重复文件"
+        CleanSection.EMPTY_DIR -> "空文件夹"
+        CleanSection.RESIDUAL -> "卸载残留"
+        CleanSection.ARCHIVE -> "安装包与压缩包"
+        CleanSection.TRASH -> "回收站"
+        CleanSection.LOG -> "清理记录"
+        CleanSection.WHITELIST -> "排除项"
     }
 
     private fun mb(bytes: Long): String = when {

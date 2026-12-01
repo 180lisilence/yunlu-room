@@ -9,7 +9,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunlu.kongjian.data.AppRepository
 import com.yunlu.kongjian.data.JunkItem
+import com.yunlu.kongjian.data.CleanLog
+import com.yunlu.kongjian.data.CleanRecord
 import com.yunlu.kongjian.data.JunkScanner
+import com.yunlu.kongjian.data.JunkTrash
+import com.yunlu.kongjian.data.SafeStore
 import com.yunlu.kongjian.data.shell.ShizukuBridge
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -45,6 +49,9 @@ class BoostViewModel @Inject constructor(
     private val repository: AppRepository,
     private val shizuku: ShizukuBridge,
     private val junkScanner: JunkScanner,
+    private val safeStore: SafeStore,
+    private val trash: JunkTrash,
+    private val cleanLog: CleanLog,
 ) : ViewModel() {
 
     private val _memory = MutableStateFlow(MemoryState())
@@ -125,7 +132,7 @@ class BoostViewModel @Inject constructor(
             _scanning.value = true
             _sharedAccess.value = junkScanner.hasSharedAccess()
             val found = withContext(Dispatchers.IO) {
-                runCatching { junkScanner.scan() }.getOrDefault(emptyList())
+                runCatching { safeStore.filter(junkScanner.scan()) }.getOrDefault(emptyList())
             }
             _junk.value = found
             _scanning.value = false
@@ -144,7 +151,11 @@ class BoostViewModel @Inject constructor(
         }
     }
 
-    /** Deletes the ticked entries in-process; no shell and no Shizuku involved. */
+    /**
+     * Moves the ticked entries into the shared trash instead of unlinking them,
+     * so the 清理与加速 tab keeps the same "restorable for 7 days" promise as
+     * the dedicated cleaning page.
+     */
     fun deleteJunk() {
         if (_busy.value) return
         val selected = _junk.value.filter { it.checked }
@@ -154,15 +165,28 @@ class BoostViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _busy.value = true
-            _message.value = "正在删除…"
-            val (freed, ok, failed) = withContext(Dispatchers.IO) {
-                runCatching { junkScanner.delete(selected) }.getOrDefault(Triple(0L, 0, selected.size))
+            _message.value = "正在清理…"
+            val moved = withContext(Dispatchers.IO) {
+                runCatching { trash.move(selected, "快速清理") }.getOrDefault(emptyList())
+            }
+            val freed = moved.sumOf { it.bytes }
+            if (moved.isNotEmpty()) {
+                val record = CleanRecord(
+                    id = System.currentTimeMillis().toString(),
+                    at = System.currentTimeMillis(),
+                    source = "快速清理",
+                    count = moved.size,
+                    bytes = freed,
+                    paths = moved.map { it.originalPath },
+                    entryIds = moved.map { it.id },
+                )
+                withContext(Dispatchers.IO) { runCatching { cleanLog.add(record) } }
             }
             _reclaimed.value = freed
-            _message.value = buildString {
-                append("清理完成：删除 $ok 项")
-                if (failed > 0) append("，$failed 项没有权限或正被占用")
-                append("，释放 ${mb(freed)}")
+            _message.value = if (moved.isEmpty()) {
+                "没有清理成功，可能路径已不存在或无权限"
+            } else {
+                "已清理 ${moved.size} 项，释放 ${mb(freed)}，可在回收站恢复（保留 7 天）"
             }
             _busy.value = false
             scanJunk()

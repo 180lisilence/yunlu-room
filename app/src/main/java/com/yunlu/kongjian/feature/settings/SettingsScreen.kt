@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenPrivacy: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -676,6 +677,10 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Hairline()
+                    TextButton(onClick = onOpenPrivacy) {
+                        Text("查看完整隐私说明")
+                    }
                 }
 
                 SettingsFooter()
