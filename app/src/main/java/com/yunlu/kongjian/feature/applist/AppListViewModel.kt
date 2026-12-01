@@ -36,6 +36,8 @@ data class StorageSummary(
     val userTotalBytes: Long,
     val systemTotalBytes: Long,
     val cacheTotalBytes: Long,
+    /** True when the numbers come from APK size only (storage stats unreadable). */
+    val estimateOnly: Boolean = false,
 )
 
 /** State of a batch-extract run. */
@@ -114,8 +116,17 @@ class AppListViewModel @Inject constructor(
             // Each source is isolated: a failing cache query (it needs usage
             // stats access) must not stop the totals from being published.
             runCatching {
-                val footprints = runCatching { repository.queryAllStorage() }
+                val measured = runCatching { repository.queryAllStorage() }
                     .getOrDefault(emptyMap())
+                // If every package failed (no usage-stats grant, or an API the
+                // ROM does not implement), fall back to APK size so the card
+                // never reads a flat "0 B", and mark it as an estimate.
+                val statsUnreadable = measured.values.none { it > 0L }
+                val footprints = if (statsUnreadable) {
+                    runCatching { repository.queryApkSizes() }.getOrDefault(emptyMap())
+                } else {
+                    measured
+                }
                 val cacheTotal = runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
                 // V3 B2: fill usage stats in the SAME pass so the list only
                 // re-orders once (merging in two steps would re-sort twice).
@@ -136,7 +147,12 @@ class AppListViewModel @Inject constructor(
                     if (app.isSystemApp) systemTotal += app.storageBytes
                     else userTotal += app.storageBytes
                 }
-                _storageSummary.value = StorageSummary(userTotal, systemTotal, cacheTotal)
+                _storageSummary.value = StorageSummary(
+                    userTotalBytes = userTotal,
+                    systemTotalBytes = systemTotal,
+                    cacheTotalBytes = cacheTotal,
+                    estimateOnly = statsUnreadable,
+                )
             }
         }
     }

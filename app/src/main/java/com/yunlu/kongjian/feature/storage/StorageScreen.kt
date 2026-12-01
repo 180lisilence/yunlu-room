@@ -236,6 +236,13 @@ private fun SummaryCard(summary: StorageSummary) {
                 text = stringResource(R.string.detail_section_storage),
                 style = MaterialTheme.typography.titleMedium,
             )
+            if (summary.estimateOnly) {
+                Text(
+                    text = "存储统计不可用，以下按安装包大小估算",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             StorageLine(stringResource(R.string.storage_user_apps), summary.userTotalBytes)
             StorageLine(stringResource(R.string.storage_system_apps), summary.systemTotalBytes)

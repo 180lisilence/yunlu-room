@@ -57,6 +57,7 @@ fun BoostScreen(
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val cacheRows by viewModel.cacheRows.collectAsStateWithLifecycle()
     val cacheLoading by viewModel.cacheLoading.collectAsStateWithLifecycle()
+    val cacheReadable by viewModel.cacheReadable.collectAsStateWithLifecycle()
     val shared by viewModel.sharedAccess.collectAsStateWithLifecycle()
     val message by viewModel.resultMessage.collectAsStateWithLifecycle()
 
@@ -162,6 +163,7 @@ fun BoostScreen(
                 CacheTab(
                     rows = cacheRows,
                     loading = cacheLoading,
+                    statsReadable = cacheReadable,
                     busy = busy,
                     shellReady = viewModel.shellReady,
                     onRefresh = viewModel::loadCacheRows,
@@ -392,6 +394,7 @@ private fun JunkTab(
 private fun CacheTab(
     rows: List<CacheRow>,
     loading: Boolean,
+    statsReadable: Boolean?,
     busy: Boolean,
     shellReady: Boolean,
     onRefresh: () -> Unit,
@@ -449,7 +452,13 @@ private fun CacheTab(
             }
             rows.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "没有读到缓存数据，检查系统设置里的「使用情况访问」是否已开启",
+                    // "Can't read" and "nothing there" look identical in the
+                    // list; the sentence has to say which one happened.
+                    text = if (statsReadable == false) {
+                        "没有读取应用缓存的权限，需要在系统设置里打开「使用情况访问」"
+                    } else {
+                        "当前没有应用缓存需要清理"
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

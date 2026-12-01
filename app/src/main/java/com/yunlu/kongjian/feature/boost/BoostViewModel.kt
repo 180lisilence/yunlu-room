@@ -72,6 +72,10 @@ class BoostViewModel @Inject constructor(
     private val _cacheLoading = MutableStateFlow(false)
     val cacheLoading: StateFlow<Boolean> = _cacheLoading
 
+    /** null = not measured yet; false = no usage-stats grant; true = readable. */
+    private val _cacheReadable = MutableStateFlow<Boolean?>(null)
+    val cacheReadable: StateFlow<Boolean?> = _cacheReadable
+
     private val _sharedAccess = MutableStateFlow(false)
     val sharedAccess: StateFlow<Boolean> = _sharedAccess
 
@@ -199,6 +203,10 @@ class BoostViewModel @Inject constructor(
         if (_cacheLoading.value) return
         viewModelScope.launch {
             _cacheLoading.value = true
+            // Distinguish "no permission to read stats" from "there is really
+            // nothing cached": both render as an empty list, but they need
+            // different wording and different next steps.
+            val canReadStats = repository.hasUsageStatsPermission()
             val rows = withContext(Dispatchers.IO) {
                 val apps = runCatching { repository.loadApps() }.getOrDefault(emptyList())
                 val caches = runCatching { repository.queryCachePerApp() }.getOrDefault(emptyMap())
@@ -215,10 +223,13 @@ class BoostViewModel @Inject constructor(
             }
             _cacheRows.value = rows
             _cacheLoading.value = false
-            _message.value = if (rows.isEmpty()) {
-                "读不到各应用的缓存大小，需要在系统设置里打开「使用情况访问」"
-            } else {
+            _cacheReadable.value = canReadStats
+            // The empty state itself explains why there is nothing to show, so
+            // only a successful listing produces a message here.
+            _message.value = if (rows.isNotEmpty()) {
                 "共 ${rows.size} 个应用有缓存，合计 ${mb(rows.sumOf { it.cacheBytes })}"
+            } else {
+                null
             }
         }
     }

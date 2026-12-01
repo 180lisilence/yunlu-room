@@ -712,6 +712,14 @@ private fun StorageSummaryCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.weight(1f))
+                    if (summary.estimateOnly) {
+                        Text(
+                            text = "按安装包估算",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFFFB74D),
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
                     Text(
                         text = "详情 ›",
                         style = MaterialTheme.typography.labelSmall,

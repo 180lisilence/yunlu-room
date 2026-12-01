@@ -1,15 +1,15 @@
 {
-  "versionCode": 30036,
-  "versionName": "3.0.4.003",
-  "apk": "yunlu-space-3.0.4.003.apk",
+  "versionCode": 30037,
+  "versionName": "3.0.4.004",
+  "apk": "yunlu-space-3.0.4.004.apk",
   "size": 7655337,
-  "sha256": "9eaf2de3a876e7326eaf7579ba3f389fa9b1f69b33e93569a1dd476ded64f4fb",
+  "sha256": "36fc77503b34a5e4d8aaaf1f11a1e04442c26cf911bf76ac39dc23f838034e29",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.003"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.004"
   ],
-  "note": "真机回归修复：① 空间清理页此前从未真正开始扫描（页面一直停在「正在扫描…」），现进入即扫描，并显示「第几步/共九步」进度，单步 45 秒超时保护；② 修复 Android 11 及以下机型应用占用恒显示 0 B——StorageStats.getExternalCacheBytes() 是 API 31+ 接口，未判断版本导致每个包查询抛 NoSuchMethodError；③ 拼音检索改为线程内实例 + 标签缓存，消除列表构建时的锁竞争（实测单次等待 289 ms）；④ 单条恢复后回收站已空，不再错误显示「可撤销」；⑤ 首屏模式说明弹窗取消固定高度。"
+  "note": "回归修复补丁：① 加速页「应用缓存」不再把「读不到」和「没有缓存」显示成同一句话——无「使用情况访问」权限时明确提示去系统设置开启，有权限且为空时显示「当前没有应用缓存需要清理」；无权限的包不再以 -1 这种哨兵值混进列表。② 存储统计整体不可读时（无使用情况访问 / ROM 不支持），首页与「存储概览」改用安装包体积兜底，并在面板上标注「按安装包估算」，不再整页 0 B。③ 已在 Android 11 与 Android 15 两套系统上复核：更低版本走 0 兜底、Android 12+ 走 getExternalCacheBytes()，两端均无 NoSuchMethodError、无统计失败日志。"
 }

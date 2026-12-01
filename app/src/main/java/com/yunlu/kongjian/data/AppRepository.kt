@@ -400,8 +400,11 @@ class AppRepository @Inject constructor(
     /**
      * Cache bytes per package, for the "app cache" tab of the boost page. Uses
      * [android.app.usage.StorageStatsManager], which the system gates behind the
-     * usage-access AppOp; when the grant is missing every entry comes back null
-     * and the caller must show "no permission" rather than "0 MB".
+     * usage-access AppOp. Entries that cannot be measured are dropped rather than
+     * mapped to a sentinel: a "-1" here used to leak into the UI and read as
+     * "no cache", so the distinction between "no permission" and "nothing to
+     * clear" is now made explicitly by the caller through
+     * [hasUsageStatsPermission] before this map is rendered.
      */
     suspend fun queryCachePerApp(): Map<String, Long> = withContext(Dispatchers.IO) {
         val pkgs = packageManager.getInstalledPackages(0).map { it.packageName }
@@ -409,12 +412,26 @@ class AppRepository @Inject constructor(
             val bounded = Dispatchers.IO.limitedParallelism(8)
             pkgs.map { pkg ->
                 async(bounded) {
-                    pkg to runCatching { queryAppStorage(pkg).cacheBytes }.getOrDefault(-1L)
+                    runCatching { queryAppStorage(pkg).cacheBytes }.getOrNull()?.let { pkg to it }
                 }
-            }.map { it.await() }
+            }.mapNotNull { it.await() }
                 .filter { it.second > 0L }
                 .toMap()
         }
+    }
+
+    /**
+     * Last-resort footprint used when [queryAllStorage] cannot read anything:
+     * APK size on disk per package. It is NOT the real footprint (no data, no
+     * cache), so callers must flag it as an estimate instead of showing it as
+     * the truth.
+     */
+    suspend fun queryApkSizes(): Map<String, Long> = withContext(Dispatchers.IO) {
+        packageManager.getInstalledPackages(0).mapNotNull { pi ->
+            val dir = runCatching { pi.applicationInfo?.sourceDir }.getOrNull() ?: return@mapNotNull null
+            val len = runCatching { java.io.File(dir).length() }.getOrDefault(0L)
+            if (len > 0L) pi.packageName to len else null
+        }.toMap()
     }
 
     // ---------------------------------------------------------- usage stats

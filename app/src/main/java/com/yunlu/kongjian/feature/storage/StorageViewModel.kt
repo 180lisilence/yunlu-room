@@ -52,7 +52,15 @@ class StorageViewModel @Inject constructor(
             _trend30.value = com.yunlu.kongjian.core.util.StorageHistory.lastDays(appContext, 30)
             _trend7.value = _trend30.value.takeLast(7)
             val apps = runCatching { repository.loadApps() }.getOrDefault(emptyList())
-            val footprints = runCatching { repository.queryAllStorage() }.getOrDefault(emptyMap())
+            val measured = runCatching { repository.queryAllStorage() }.getOrDefault(emptyMap())
+            // Mirror the list page: when storage stats are unreadable, show
+            // APK sizes and mark the totals as an estimate instead of 0 B.
+            val statsUnreadable = measured.values.none { it > 0L }
+            val footprints = if (statsUnreadable) {
+                runCatching { repository.queryApkSizes() }.getOrDefault(emptyMap())
+            } else {
+                measured
+            }
             var userTotal = 0L
             var systemTotal = 0L
             apps.forEach { app ->
@@ -60,7 +68,12 @@ class StorageViewModel @Inject constructor(
                 if (app.isSystemApp) systemTotal += total else userTotal += total
             }
             val cacheTotal = runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
-            _summary.value = StorageSummary(userTotal, systemTotal, cacheTotal)
+            _summary.value = StorageSummary(
+                userTotalBytes = userTotal,
+                systemTotalBytes = systemTotal,
+                cacheTotalBytes = cacheTotal,
+                estimateOnly = statsUnreadable,
+            )
             _isLoading.value = false
         }
     }
