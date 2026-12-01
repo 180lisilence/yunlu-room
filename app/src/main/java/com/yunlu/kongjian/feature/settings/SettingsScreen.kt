@@ -267,17 +267,11 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_update_wifi),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_update_wifi_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.settings_update_wifi),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
                         Switch(checked = wifiOnly, onCheckedChange = { viewModel.setWifiOnly(it) })
                     }
                     Spacer(Modifier.height(8.dp))
@@ -285,21 +279,15 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_beta_channel),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_beta_channel_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.settings_beta_channel),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
                         Switch(checked = betaChannel, onCheckedChange = { viewModel.setBetaChannel(it) })
                     }
-                    Spacer(Modifier.height(8.dp))
                     if (ignoredVersion > 0) {
+                        Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(
                                 text = stringResource(
@@ -312,38 +300,6 @@ fun SettingsScreen(
                             TextButton(onClick = { viewModel.clearIgnoredVersion() }) {
                                 Text(stringResource(R.string.settings_update_ignored_clear))
                             }
-                        }
-                    } else {
-                        Text(
-                            text = stringResource(R.string.settings_update_ignored_none),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.settings_update_channel_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.settings_history_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (history.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.settings_history_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        history.forEach { entry ->
-                            Text(
-                                text = "· $entry",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
                         }
                     }
                     if (lastFailure != null) {
