@@ -20,6 +20,7 @@ import android.app.usage.UsageStatsManager
 import android.os.Build
 import android.os.Process
 import android.os.storage.StorageManager
+import android.util.Log
 import com.yunlu.kongjian.core.model.AppDetail
 import com.yunlu.kongjian.core.model.DeviceStorage
 import com.yunlu.kongjian.core.model.IDLE_THRESHOLD_MS
@@ -272,6 +273,24 @@ class AppRepository @Inject constructor(
     private val storageCache = ConcurrentHashMap<String, CachedStorage>()
     private val storageCacheTtlMs = 60_000L
 
+    private companion object {
+        const val TAG = "YunluStorage"
+    }
+
+    /**
+     * `StorageStats.getExternalCacheBytes()` only exists on API 31+. Calling it
+     * unguarded threw `NoSuchMethodError` on Android 11 and below, and because
+     * that call sat inside the per-package `runCatching`, every package silently
+     * reported 0 B — the whole list and the summary read "0 B" on those devices.
+     * Guard by version, and keep the fallback at 0 instead of failing.
+     */
+    private fun externalCacheBytesOf(stats: android.app.usage.StorageStats): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { stats.externalCacheBytes }.getOrDefault(0L)
+        } else {
+            0L
+        }
+
     /**
      * Per-package storage breakdown for the detail page.
      *
@@ -292,7 +311,7 @@ class AppRepository @Inject constructor(
             appBytes = stats.appBytes,
             dataBytes = stats.dataBytes,
             cacheBytes = stats.cacheBytes,
-            externalCacheBytes = stats.externalCacheBytes,
+            externalCacheBytes = externalCacheBytesOf(stats),
             // AOT artifact bytes require StorageStats.getAppBytesByDataType(
             //   APK_DATA_TYPE_FILE_TYPE_DEXOPT_ARTIFACT) which is API 35+ only and whose
             // static symbol does not resolve on this compile toolchain. The AOT row is
@@ -315,6 +334,8 @@ class AppRepository @Inject constructor(
         val storageManager = context.getSystemService(StorageManager::class.java)
         val uuid = storageManager.getUuidForPath(context.filesDir)
         val packages = packageManager.getInstalledPackages(0)
+        val failures = java.util.concurrent.atomic.AtomicInteger(0)
+        val total = java.util.concurrent.atomic.AtomicInteger(0)
         coroutineScope {
             val bounded = Dispatchers.IO.limitedParallelism(8)
             packages.map { pi ->
@@ -324,21 +345,33 @@ class AppRepository @Inject constructor(
                     if (cached != null && System.currentTimeMillis() - cached.ts < storageCacheTtlMs) {
                         pkg to cached.usage.totalBytes
                     } else {
-                        val total = runCatching {
+                        total.incrementAndGet()
+                        val value = runCatching {
                             val stats = ssm.queryStatsForPackage(uuid, pkg, Process.myUserHandle())
                             StorageUsage(
                                 appBytes = stats.appBytes,
                                 dataBytes = stats.dataBytes,
                                 cacheBytes = stats.cacheBytes,
-                                externalCacheBytes = stats.externalCacheBytes,
+                                externalCacheBytes = externalCacheBytesOf(stats),
                                 aotBytes = null,
                             ).also { storageCache[pkg] = CachedStorage(it, System.currentTimeMillis()) }
                                 .totalBytes
+                        }.onFailure { error ->
+                            // Only the first failures are logged: a missing usage-
+                        // stats AppOp fails for every package, and 200 identical
+                            // stack traces would hide everything else.
+                            if (failures.incrementAndGet() <= 3) {
+                                Log.w(TAG, "queryStatsForPackage($pkg) failed", error)
+                            }
                         }.getOrDefault(0L)
-                        pkg to total
+                        pkg to value
                     }
                 }
             }.mapNotNull { it.await() }.toMap()
+        }.also { result ->
+            if (failures.get() > 0) {
+                Log.w(TAG, "storage stats failed for ${failures.get()}/${total.get()} packages")
+            }
         }
     }
 

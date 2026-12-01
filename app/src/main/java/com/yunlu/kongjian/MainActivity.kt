@@ -137,7 +137,7 @@ private fun ModeIntroDialog() {
         onDismissRequest = { /* 必须选一个模式，不允许空白关闭 */ },
         title = { Text("先选一种工作模式") },
         text = {
-            Column(modifier = Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "基础模式：不申请任何特殊权限。应用列表、详细信息、权限、签名、系统卸载、导出 APK 都能用。",
                 )

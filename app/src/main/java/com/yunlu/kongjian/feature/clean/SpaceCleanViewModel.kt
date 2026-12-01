@@ -3,9 +3,14 @@ package com.yunlu.kongjian.feature.clean
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yunlu.kongjian.core.model.AppInfo
+import com.yunlu.kongjian.core.model.DeviceStorage
+import com.yunlu.kongjian.core.model.UsageInfo
 import com.yunlu.kongjian.data.AppRepository
 import com.yunlu.kongjian.data.CleanLog
 import com.yunlu.kongjian.data.CleanRecord
@@ -23,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
 enum class CleanSection {
@@ -48,6 +54,8 @@ data class PendingClean(
 data class CleanState(
     val loading: Boolean = true,
     val scanning: Boolean = false,
+    /** Current step of the scan pipeline, e.g. "重复文件 4/9". Null when idle. */
+    val scanStage: String? = null,
     val totalBytes: Long = 0L,
     val freeBytes: Long = 0L,
     val junkBytes: Long = 0L,
@@ -108,6 +116,34 @@ class SpaceCleanViewModel @Inject constructor(
     /** Paths the user ticked, shared across every list that allows selection. */
     private val selected = HashSet<String>()
 
+    private companion object {
+        const val TAG = "YunluScan"
+
+        /** Per-step ceiling; a stuck folder costs one step, not the whole scan. */
+        const val STEP_TIMEOUT_MS = 45_000L
+    }
+
+    /**
+     * One scan step with a visible stage label, a hard timeout and a timing log.
+     * The timeout matters: a single pathological folder (a 20k-file cache dir, a
+     * broken FUSE mount) used to leave the sheet spinning forever.
+     */
+    private suspend fun <T> step(stage: String, fallback: T, block: suspend () -> T): T {
+        _state.value = _state.value.copy(scanStage = stage)
+        val started = SystemClock.elapsedRealtime()
+        val value = withContext(Dispatchers.IO) {
+            runCatching { withTimeout(STEP_TIMEOUT_MS) { block() } }.getOrDefault(fallback)
+        }
+        val took = SystemClock.elapsedRealtime() - started
+        val count = when (value) {
+            is Collection<*> -> " n=${value.size}"
+            is Map<*, *> -> " n=${value.size}"
+            else -> ""
+        }
+        Log.i(TAG, "$stage ${took}ms$count")
+        return value
+    }
+
     /**
      * [preserveMessage] keeps an action's own feedback line ("已清理 N 项…")
      * instead of replacing it with the usual scan summary — otherwise the result
@@ -116,99 +152,82 @@ class SpaceCleanViewModel @Inject constructor(
     fun refresh(preserveMessage: Boolean = false) {
         viewModelScope.launch {
             val keptMessage = if (preserveMessage) _state.value.message else null
-            _state.value = _state.value.copy(scanning = true, loading = true)
+            _state.value = _state.value.copy(scanning = true, loading = true, scanStage = "准备中 0/9")
             val enhanced = safeStore.enhanced
             val hasAccess = scanner.hasSharedAccess()
 
-            val storage = withContext(Dispatchers.IO) {
-                runCatching { repository.queryDeviceStorage() }.getOrNull()
+            val storage = step<DeviceStorage?>("读取空间 1/9", null) {
+                repository.queryDeviceStorage()
             }
             // Sweeping stale trash on every open keeps the 7-day promise honest
             // without a background job.
             withContext(Dispatchers.IO) { runCatching { trash.purgeOlderThan() } }
 
             val junk = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scan()) }.getOrDefault(emptyList())
-                }
+                step("垃圾文件 2/9", emptyList<JunkItem>()) { safeStore.filter(scanner.scan()) }
             } else {
                 emptyList()
             }
-            val caches = withContext(Dispatchers.IO) {
-                runCatching { repository.queryCachePerApp() }.getOrDefault(emptyMap())
+            val caches = step("应用缓存 3/9", emptyMap<String, Long>()) {
+                repository.queryCachePerApp()
             }
-            val apps = withContext(Dispatchers.IO) {
-                runCatching { repository.loadApps() }.getOrDefault(emptyList())
+            val apps = step("应用列表 4/9", emptyList<AppInfo>()) { repository.loadApps() }
+            val sizes = step("应用占用 5/9", emptyMap<String, Long>()) {
+                repository.queryAllStorage()
             }
-            val sizes = withContext(Dispatchers.IO) {
-                runCatching { repository.queryAllStorage() }.getOrDefault(emptyMap())
-            }
-            val usage = withContext(Dispatchers.IO) {
-                runCatching { repository.queryUsageSince(30) }.getOrDefault(emptyMap())
+            val usage = step("使用记录 6/9", emptyMap<String, UsageInfo>()) {
+                repository.queryUsageSince(30)
             }
             val big = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scanBigFiles()) }
-                        .getOrDefault(emptyList())
-                }
+                step("大文件 7/9", emptyList<JunkItem>()) { safeStore.filter(scanner.scanBigFiles()) }
             } else {
                 emptyList()
             }
             val wechat = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scanMessenger(MessengerKind.WECHAT)) }
-                        .getOrDefault(emptyList())
+                step("微信专清", emptyList<JunkItem>()) {
+                    safeStore.filter(scanner.scanMessenger(MessengerKind.WECHAT))
                 }
             } else {
                 emptyList()
             }
             val qq = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scanMessenger(MessengerKind.QQ)) }
-                        .getOrDefault(emptyList())
+                step("QQ 专清", emptyList<JunkItem>()) {
+                    safeStore.filter(scanner.scanMessenger(MessengerKind.QQ))
                 }
             } else {
                 emptyList()
             }
             val installedPackages = apps.map { it.packageName }.toSet()
             val duplicates = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scanDuplicates()) }
-                        .getOrDefault(emptyList())
+                step("重复文件 8/9", emptyList<JunkItem>()) {
+                    safeStore.filter(scanner.scanDuplicates())
                 }
             } else {
                 emptyList()
             }
             val emptyDirs = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scanEmptyDirs()) }
-                        .getOrDefault(emptyList())
+                step("空文件夹 9/9", emptyList<JunkItem>()) {
+                    safeStore.filter(scanner.scanEmptyDirs())
                 }
             } else {
                 emptyList()
             }
             val residuals = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scanResiduals(installedPackages)) }
-                        .getOrDefault(emptyList())
+                step("卸载残留", emptyList<JunkItem>()) {
+                    safeStore.filter(scanner.scanResiduals(installedPackages))
                 }
             } else {
                 emptyList()
             }
             val archives = if (enhanced && hasAccess) {
-                withContext(Dispatchers.IO) {
-                    runCatching { safeStore.filter(scanner.scanArchives()) }
-                        .getOrDefault(emptyList())
+                step("安装包归档", emptyList<JunkItem>()) {
+                    safeStore.filter(scanner.scanArchives())
                 }
             } else {
                 emptyList()
             }
-            val trashEntries = withContext(Dispatchers.IO) {
-                runCatching { trash.entries() }.getOrDefault(emptyList())
-            }
-            val records = withContext(Dispatchers.IO) {
-                runCatching { cleanLog.list() }.getOrDefault(emptyList())
-            }
+            val trashEntries = step("回收站", emptyList<TrashEntry>()) { trash.entries() }
+            val records = step("清理记录", emptyList<CleanRecord>()) { cleanLog.list() }
 
             val labels = apps.associate { it.packageName to it.label }
             val now = System.currentTimeMillis()
@@ -259,7 +278,10 @@ class SpaceCleanViewModel @Inject constructor(
                 trash = trashEntries,
                 trashBytes = trashEntries.sumOf { it.bytes },
                 logs = records,
-                canUndo = records.isNotEmpty(),
+                // "撤销最近一次" is only meaningful while something is still in
+                // the trash: restoring a single entry empties it, and the log
+                // line would otherwise keep offering an undo that cannot work.
+                canUndo = records.isNotEmpty() && trashEntries.isNotEmpty(),
                 message = keptMessage ?: if (enhanced && hasAccess) {
                     summarize(junk.size, big.size, wechat.size, qq.size)
                 } else {

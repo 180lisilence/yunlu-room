@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +81,11 @@ fun SpaceCleanScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var section by remember { mutableStateOf<CleanSection?>(null) }
 
+    // The screen used to open with loading = true and never start the scan: the
+    // ViewModel only exposes refresh(), nothing called it from here, so the page
+    // sat on "正在扫描…" forever. Kick it off once per visit.
+    LaunchedEffect(Unit) { viewModel.refresh() }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -97,7 +103,11 @@ fun SpaceCleanScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(10.dp))
-                    Text("正在扫描…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = state.scanStage?.let { "正在扫描 · $it" } ?: "正在扫描…",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         } else if (section != null) {

@@ -111,13 +111,19 @@ class AppListViewModel @Inject constructor(
             isLoading.value = false
             // Fill on-disk footprints in the background; the list is already
             // visible and only re-sorts once storageBytes is populated.
+            // Each source is isolated: a failing cache query (it needs usage
+            // stats access) must not stop the totals from being published.
             runCatching {
-                val footprints = repository.queryAllStorage()
-                val cacheTotal = repository.queryCacheTotal()
+                val footprints = runCatching { repository.queryAllStorage() }
+                    .getOrDefault(emptyMap())
+                val cacheTotal = runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
                 // V3 B2: fill usage stats in the SAME pass so the list only
                 // re-orders once (merging in two steps would re-sort twice).
-                _usageAvailable.value = repository.hasUsageStatsPermission()
-                val usageMap = repository.queryAllUsage()
+                _usageAvailable.value = runCatching {
+                    repository.hasUsageStatsPermission()
+                }.getOrDefault(false)
+                val usageMap = runCatching { repository.queryAllUsage() }
+                    .getOrDefault(emptyMap())
                 allApps.value = allApps.value.map { app ->
                     app.copy(
                         storageBytes = footprints[app.packageName] ?: 0L,

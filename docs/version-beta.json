@@ -1,15 +1,15 @@
 {
-  "versionCode": 30035,
-  "versionName": "3.0.4.002",
-  "apk": "yunlu-space-3.0.4.002.apk",
-  "size": 7638953,
-  "sha256": "95bb0e2fe21f610faed8e0922416148579080a9c83f1ab8fecc7d3d650227760",
+  "versionCode": 30036,
+  "versionName": "3.0.4.003",
+  "apk": "yunlu-space-3.0.4.003.apk",
+  "size": 7655337,
+  "sha256": "9eaf2de3a876e7326eaf7579ba3f389fa9b1f69b33e93569a1dd476ded64f4fb",
   "channel": "beta",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.002"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.003"
   ],
   "note": "beta placeholder"
 }

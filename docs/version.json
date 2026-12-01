@@ -1,15 +1,15 @@
 {
-  "versionCode": 30035,
-  "versionName": "3.0.4.002",
-  "apk": "yunlu-space-3.0.4.002.apk",
-  "size": 7638953,
-  "sha256": "95bb0e2fe21f610faed8e0922416148579080a9c83f1ab8fecc7d3d650227760",
+  "versionCode": 30036,
+  "versionName": "3.0.4.003",
+  "apk": "yunlu-space-3.0.4.003.apk",
+  "size": 7655337,
+  "sha256": "9eaf2de3a876e7326eaf7579ba3f389fa9b1f69b33e93569a1dd476ded64f4fb",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.002"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.003"
   ],
-  "note": "控制台视觉与首次引导：① 首页存储卡改成「应用存储控制台」面板——品牌色渐变顶盖、等宽数字三段指标、用户/系统双色占用条；② 应用列表行改为机架指示灯风格（左侧状态光条 + 低透明面板 + 细描边），选中态品牌绿高亮；③ 首次启动就弹「基础模式 / 增强模式」选择，不再等到用户点进清理页才知道权限要求。"
+  "note": "真机回归修复：① 空间清理页此前从未真正开始扫描（页面一直停在「正在扫描…」），现进入即扫描，并显示「第几步/共九步」进度，单步 45 秒超时保护；② 修复 Android 11 及以下机型应用占用恒显示 0 B——StorageStats.getExternalCacheBytes() 是 API 31+ 接口，未判断版本导致每个包查询抛 NoSuchMethodError；③ 拼音检索改为线程内实例 + 标签缓存，消除列表构建时的锁竞争（实测单次等待 289 ms）；④ 单条恢复后回收站已空，不再错误显示「可撤销」；⑤ 首屏模式说明弹窗取消固定高度。"
 }
