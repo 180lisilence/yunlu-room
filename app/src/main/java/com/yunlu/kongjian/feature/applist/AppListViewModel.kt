@@ -49,7 +49,11 @@ sealed interface BatchExtractState {
 class AppListViewModel @Inject constructor(
     private val repository: AppRepository,
     private val apkExtractor: ApkExtractor,
+    private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
 ) : ViewModel() {
+
+    /** True when Shizuku can execute shell commands right now. */
+    val shellReady: Boolean get() = shizuku.isReady
 
     private val allApps = MutableStateFlow<List<AppInfo>>(emptyList())
     private val query = MutableStateFlow("")
@@ -185,4 +189,62 @@ class AppListViewModel @Inject constructor(
 
     fun buildBatchShareIntent(chooserTitle: String): Intent? =
         apkExtractor.buildShareIntentForDirs(lastBatchDirs, chooserTitle)
+
+    // ------------------------------------------------------ silent batch ops
+
+    /**
+     * Uninstalls several packages through the shell without touching the
+     * package installer UI. Only user apps can be removed this way; system
+     * apps are reported as skipped instead of silently failing.
+     */
+    fun silentUninstall(packages: Set<String>, systemPackages: Set<String>) {
+        if (packages.isEmpty() || !shizuku.isReady) {
+            _batchExtractMessage.tryEmit("需要 Shizuku 已就绪")
+            return
+        }
+        viewModelScope.launch {
+            var ok = 0
+            var skipped = 0
+            var failed = 0
+            packages.forEach { pkg ->
+                if (pkg in systemPackages) {
+                    skipped++
+                } else {
+                    val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        shizuku.uninstallUser(pkg)
+                    }
+                    if (out != null && out.contains("Success")) ok++ else failed++
+                }
+            }
+            refresh()
+            _batchExtractMessage.emit(
+                "静默卸载：成功 $ok 个" +
+                    (if (skipped > 0) "，跳过系统应用 $skipped 个" else "") +
+                    (if (failed > 0) "，失败 $failed 个" else "")
+            )
+        }
+    }
+
+    /** Disables or re-enables several packages at once through the shell. */
+    fun silentSetEnabled(packages: Set<String>, enable: Boolean) {
+        if (packages.isEmpty() || !shizuku.isReady) {
+            _batchExtractMessage.tryEmit("需要 Shizuku 已就绪")
+            return
+        }
+        viewModelScope.launch {
+            var ok = 0
+            var failed = 0
+            packages.forEach { pkg ->
+                val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    shizuku.setEnabled(pkg, enable)
+                }
+                if (out != null) ok++ else failed++
+            }
+            refresh()
+            val label = if (enable) "启用" else "停用"
+            _batchExtractMessage.emit(
+                "批量$label：成功 $ok 个" + (if (failed > 0) "，失败 $failed 个" else "")
+            )
+        }
+    }
 }

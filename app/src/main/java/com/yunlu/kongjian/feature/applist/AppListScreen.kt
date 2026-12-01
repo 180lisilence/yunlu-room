@@ -217,6 +217,21 @@ fun AppListScreen(
                                 )
                             }
                         }
+                        if (viewModel.shellReady) {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    viewModel.silentSetEnabled(selected, false)
+                                },
+                            ) { androidx.compose.material3.Text("停用") }
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    val systemPkgs = state.systemApps
+                                        .map { it.packageName }
+                                        .toSet()
+                                    viewModel.silentUninstall(selected, systemPkgs)
+                                },
+                            ) { androidx.compose.material3.Text("静默卸载") }
+                        }
                         IconButton(onClick = { startUninstall(selected.toList()) }) {
                             Icon(
                                 Icons.Filled.Delete,
