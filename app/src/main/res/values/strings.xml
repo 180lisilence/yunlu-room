@@ -28,7 +28,7 @@
     <string name="detail_section_permissions">权限</string>
     <string name="detail_field_package">包名</string>
     <string name="detail_field_version">版本</string>
-    <string name="detail_field_sdk">SDK 要求</string>
+    <string name="detail_field_sdk">能装在哪些手机上</string>
     <string name="detail_field_first_install">首次安装</string>
     <string name="detail_field_last_update">最近更新</string>
     <string name="detail_field_installer">安装来源</string>

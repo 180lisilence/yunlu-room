@@ -539,12 +539,12 @@ fun SettingsScreen(
                     tag = "ABOUT",
                     title = stringResource(R.string.settings_about),
                 ) {
-                    MonoKeyValue("VER", BuildConfig.VERSION_NAME)
-                    MonoKeyValue("UID", BuildConfig.VERSION_CODE.toString())
-                    MonoKeyValue("DIST", "lizyi.asia/yunlu")
-                    MonoKeyValue("SRC", "github.com/180lisilence")
+                    MonoKeyValue("版本", BuildConfig.VERSION_NAME)
+                    MonoKeyValue("内部编号", BuildConfig.VERSION_CODE.toString())
+                    MonoKeyValue("更新地址", "lizyi.asia/yunlu")
+                    MonoKeyValue("源码", "github.com/180lisilence")
                     Hairline()
-                    MonoKeyValue("WEB", "lizyi.asia/yunlu/site")
+                    MonoKeyValue("官网", "lizyi.asia/yunlu/site")
                     TextButton(
                         onClick = {
                             runCatching {
@@ -580,12 +580,17 @@ fun SettingsScreen(
                         }
                     } else {
                         val apk = apkSummary!!
-                        MonoKeyValue("LABEL", apk.label)
-                        MonoKeyValue("PKG", apk.packageName)
-                        MonoKeyValue("VER", apk.versionName + " (" + apk.versionCode + ")")
-                        MonoKeyValue("SDK", "min " + apk.minSdk + " 路 target " + apk.targetSdk)
-                        MonoKeyValue("PERM", apk.permissionCount.toString())
-                        MonoKeyValue("SIZE", formatFileSize(context, apk.sizeBytes))
+                        MonoKeyValue("应用名称", apk.label)
+                        MonoKeyValue("包名", apk.packageName)
+                        MonoKeyValue("版本", apk.versionName + "（" + apk.versionCode + "）")
+                        MonoKeyValue(
+                            "系统要求",
+                            com.yunlu.kongjian.data.PlainWords.systemRequirement(
+                                apk.minSdk, apk.targetSdk,
+                            ),
+                        )
+                        MonoKeyValue("权限数量", apk.permissionCount.toString() + " 项")
+                        MonoKeyValue("体积", formatFileSize(context, apk.sizeBytes))
                         Text(
                             text = apk.signatureSha256,
                             style = MaterialTheme.typography.labelSmall,

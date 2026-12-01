@@ -614,7 +614,9 @@ private fun DetailContent(
                     )
                     InfoRow(
                         stringResource(R.string.detail_field_sdk),
-                        "min ${app.minSdk} / target ${app.targetSdk}",
+                        com.yunlu.kongjian.data.PlainWords.systemRequirement(
+                            app.minSdk, app.targetSdk,
+                        ),
                     )
                     InfoRow(
                         stringResource(R.string.detail_field_first_install),

@@ -137,7 +137,33 @@ object PlainWords {
         }
     }
 
-    /** Certificate subject line: keep the identity, drop the ASN.1 noise. */
+    /** Android version behind an SDK number, e.g. 35 -> "Android 15". */
+    fun androidVersion(sdk: Int): String {
+        val name = when (sdk) {
+            21 -> "5.0"
+            22 -> "5.1"
+            23 -> "6.0"
+            24 -> "7.0"
+            25 -> "7.1"
+            26 -> "8.0"
+            27 -> "8.1"
+            28 -> "9"
+            29 -> "10"
+            30 -> "11"
+            31, 32 -> "12"
+            33 -> "13"
+            34 -> "14"
+            35 -> "15"
+            36 -> "16"
+            else -> null
+        }
+        return if (name == null) "SDK $sdk" else "Android $name"
+    }
+
+    /** One sentence about which phones can install a package. */
+    fun systemRequirement(minSdk: Int, targetSdk: Int): String =
+        "需要 ${androidVersion(minSdk)} 以上，按 ${androidVersion(targetSdk)} 适配"
+
     fun certificate(subject: String?): String {
         if (subject.isNullOrBlank()) return "无证书信息"
         val cn = subject.split(",")
