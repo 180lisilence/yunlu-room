@@ -118,21 +118,29 @@ class AppListViewModel @Inject constructor(
             runCatching {
                 val measured = runCatching { repository.queryAllStorage() }
                     .getOrDefault(emptyMap())
-                // If every package failed (no usage-stats grant, or an API the
-                // ROM does not implement), fall back to APK size so the card
-                // never reads a flat "0 B", and mark it as an estimate.
-                val statsUnreadable = measured.values.none { it > 0L }
+                // A revoked usage-stats grant still returns non-zero numbers
+                // for a few packages on some ROMs (Android 15 does), so trust
+                // the permission check first and keep "every package is zero"
+                // only as a safety net for ROMs that silently return 0.
+                val usageAllowed = runCatching {
+                    repository.hasUsageStatsPermission()
+                }.getOrDefault(false)
+                val statsUnreadable = !usageAllowed || measured.values.none { it > 0L }
                 val footprints = if (statsUnreadable) {
                     runCatching { repository.queryApkSizes() }.getOrDefault(emptyMap())
                 } else {
                     measured
                 }
-                val cacheTotal = runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
+                // Cache bytes also come from storage stats, so they are just as
+                // unreliable without the grant; show 0 instead of a half value.
+                val cacheTotal = if (statsUnreadable) {
+                    0L
+                } else {
+                    runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
+                }
                 // V3 B2: fill usage stats in the SAME pass so the list only
                 // re-orders once (merging in two steps would re-sort twice).
-                _usageAvailable.value = runCatching {
-                    repository.hasUsageStatsPermission()
-                }.getOrDefault(false)
+                _usageAvailable.value = usageAllowed
                 val usageMap = runCatching { repository.queryAllUsage() }
                     .getOrDefault(emptyMap())
                 allApps.value = allApps.value.map { app ->

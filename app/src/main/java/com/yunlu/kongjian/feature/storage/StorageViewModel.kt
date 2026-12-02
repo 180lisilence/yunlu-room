@@ -53,9 +53,13 @@ class StorageViewModel @Inject constructor(
             _trend7.value = _trend30.value.takeLast(7)
             val apps = runCatching { repository.loadApps() }.getOrDefault(emptyList())
             val measured = runCatching { repository.queryAllStorage() }.getOrDefault(emptyMap())
-            // Mirror the list page: when storage stats are unreadable, show
-            // APK sizes and mark the totals as an estimate instead of 0 B.
-            val statsUnreadable = measured.values.none { it > 0L }
+            // Mirror the list page: without the usage-stats grant storage stats
+            // can still return a few non-zero packages, so judge by permission
+            // first and use "all zero" only as a fallback for quiet ROMs.
+            val usageAllowed = runCatching {
+                repository.hasUsageStatsPermission()
+            }.getOrDefault(false)
+            val statsUnreadable = !usageAllowed || measured.values.none { it > 0L }
             val footprints = if (statsUnreadable) {
                 runCatching { repository.queryApkSizes() }.getOrDefault(emptyMap())
             } else {
@@ -67,7 +71,11 @@ class StorageViewModel @Inject constructor(
                 val total = footprints[app.packageName] ?: 0L
                 if (app.isSystemApp) systemTotal += total else userTotal += total
             }
-            val cacheTotal = runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
+            val cacheTotal = if (statsUnreadable) {
+                0L
+            } else {
+                runCatching { repository.queryCacheTotal() }.getOrDefault(0L)
+            }
             _summary.value = StorageSummary(
                 userTotalBytes = userTotal,
                 systemTotalBytes = systemTotal,

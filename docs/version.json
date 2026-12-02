@@ -1,15 +1,15 @@
 {
-  "versionCode": 30037,
-  "versionName": "3.0.4.004",
-  "apk": "yunlu-space-3.0.4.004.apk",
+  "versionCode": 30038,
+  "versionName": "3.0.4.005",
+  "apk": "yunlu-space-3.0.4.005.apk",
   "size": 7655337,
-  "sha256": "36fc77503b34a5e4d8aaaf1f11a1e04442c26cf911bf76ac39dc23f838034e29",
+  "sha256": "97dd8226ff2c8d482922d1aee3412f9d5de7af73985bc20712bb687bfa97a210",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.004"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.005"
   ],
-  "note": "回归修复补丁：① 加速页「应用缓存」不再把「读不到」和「没有缓存」显示成同一句话——无「使用情况访问」权限时明确提示去系统设置开启，有权限且为空时显示「当前没有应用缓存需要清理」；无权限的包不再以 -1 这种哨兵值混进列表。② 存储统计整体不可读时（无使用情况访问 / ROM 不支持），首页与「存储概览」改用安装包体积兜底，并在面板上标注「按安装包估算」，不再整页 0 B。③ 已在 Android 11 与 Android 15 两套系统上复核：更低版本走 0 兜底、Android 12+ 走 getExternalCacheBytes()，两端均无 NoSuchMethodError、无统计失败日志。"
+  "note": "mumu / Android 15 实测回归修复：① 撤销「使用情况访问」后，部分 ROM（Android 15）仍会对少数包返回非零存储数字，旧逻辑因此误判成「统计正常」，页面既不提示又把半截数字当真——现改为以权限检查为准，无权限即整页按安装包估算并标注「按安装包估算」，缓存数字一并归零。② 存储概览页同步同一判定，不再出现「系统应用 0 B 却无任何说明」。③ 已在 Android 15（MuMu，SM-A5560）实测：授权时 161 MB / 496 MB / 20.3 MB 且无标记；撤权后出现「按安装包估算」、缓存 0 B；两种状态均无崩溃。"
 }
