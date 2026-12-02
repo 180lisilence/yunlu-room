@@ -34,6 +34,15 @@ class SafeStore @Inject constructor(@ApplicationContext private val context: Con
         get() = prefs.getBoolean(KEY_INTRO, false)
         set(value) = prefs.edit().putBoolean(KEY_INTRO, value).apply()
 
+    /**
+     * Whether the one-shot "this is the last release" notice has been shown.
+     * A plain flag: it stays dismissed across restarts, and comes back only if
+     * app data is cleared.
+     */
+    var farewellSeen: Boolean
+        get() = prefs.getBoolean(KEY_FAREWELL, false)
+        set(value) = prefs.edit().putBoolean(KEY_FAREWELL, value).apply()
+
     fun whitelist(): List<String> =
         (prefs.getStringSet(KEY_WHITE, emptySet()) ?: emptySet()).sorted()
 
@@ -64,6 +73,7 @@ class SafeStore @Inject constructor(@ApplicationContext private val context: Con
         const val KEY_ENHANCED = "enhanced"
         const val KEY_INTRO = "intro_seen"
         const val KEY_WHITE = "whitelist"
+        const val KEY_FAREWELL = "farewell_seen"
     }
 }
 
