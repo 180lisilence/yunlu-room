@@ -133,7 +133,8 @@ class Updater @Inject constructor(
     /** Returns null when already up to date (or the version was skipped). */
     suspend fun check(force: Boolean = false): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val json = JSONObject(loadManifest(force))
+            val hit = loadManifest(force)
+            val json = JSONObject(hit.body)
             val remoteCode = json.optInt("versionCode", 0)
             // Remember what the channel says even when there is nothing to install,
             // so the UI can show "已是最新（服务器 3.0.3.005）· 上次检查 12-01 20:40".
@@ -168,7 +169,12 @@ class Updater @Inject constructor(
 
             val apkName = json.optString("apk")
             if (apkName.isBlank()) return@runCatching null
-            val apkUrl = if (apkName.startsWith("http")) apkName else MANIFEST_DIR + apkName
+            // Point the primary download at whatever host actually answered:
+            // if the manifest came from GitHub (Pages or raw), serve the APK from
+            // the GitHub release asset instead of the own nginx, so losing the
+            // server does not leave the client with a dead primary URL.
+            val apkBase = apkBaseFor(hit.baseDir)
+            val apkUrl = if (apkName.startsWith("http")) apkName else apkBase + apkName
             val notes = json.optString("note").ifBlank { json.optString("notes") }
             val mirrors = buildList {
                 val arr = json.optJSONArray("mirror")
@@ -178,8 +184,9 @@ class Updater @Inject constructor(
                         if (base.isNotBlank()) add("$base/$apkName")
                     }
                 }
-                // Built-in fallbacks: the same file under the /yunlu2/ path alias,
-                // plus the GitHub release asset on a different host entirely.
+                // Built-in fallbacks: the host that answered, the /yunlu2/ path
+                // alias, and the GitHub release asset on a different host entirely.
+                add(hit.baseDir + apkName)
                 APK_DIRS.forEach { base -> add(base + apkName) }
             }.distinct().filter { it != apkUrl }
             UpdateInfo(
@@ -206,12 +213,18 @@ class Updater @Inject constructor(
         return false
     }
 
+    /** A manifest body plus the directory that actually served it. */
+    private data class ManifestHit(val body: String, val baseDir: String)
+
     /** Reads the manifest for the current channel, with a 30-minute cache. */
-    private fun loadManifest(force: Boolean): String {
+    private fun loadManifest(force: Boolean): ManifestHit {
         if (!force) {
             val cachedAt = prefs.getLong(KEY_CACHE_TIME, 0L)
             val cached = prefs.getString(KEY_CACHE_JSON, null)
-            if (cached != null && System.currentTimeMillis() - cachedAt < CACHE_MS) return cached
+            if (cached != null && System.currentTimeMillis() - cachedAt < CACHE_MS) {
+                val base = prefs.getString(KEY_CACHE_BASE, null) ?: MANIFEST_DIR
+                return ManifestHit(cached, base)
+            }
         }
         val name = if (channel == "beta") "version-beta.json" else "version.json"
         // Manifest is looked up on four hosts: the own nginx, its path alias,
@@ -219,12 +232,14 @@ class Updater @Inject constructor(
         // is under our control, so losing it must not mean "no update entry".
         val candidates = MANIFEST_DIRS.map { it + name }
         var body: String? = null
+        var servedBy = MANIFEST_DIR
         var lastError: Throwable? = null
         for (url in candidates) {
             try {
                 val text = httpGet(url)
                 if (text.isNotBlank()) {
                     body = text
+                    servedBy = url.removeSuffix(name)
                     break
                 }
             } catch (e: Throwable) {
@@ -234,9 +249,20 @@ class Updater @Inject constructor(
         val raw = body ?: throw (lastError ?: IllegalStateException("无法访问更新服务"))
         prefs.edit()
             .putString(KEY_CACHE_JSON, raw)
+            .putString(KEY_CACHE_BASE, servedBy)
             .putLong(KEY_CACHE_TIME, System.currentTimeMillis())
             .apply()
-        return raw
+        return ManifestHit(raw, servedBy)
+    }
+
+    /**
+     * Download host for the APK. GitHub hosts (Pages / raw) carry only the
+     * manifest, so their binary lives on the release asset instead.
+     */
+    private fun apkBaseFor(manifestBase: String): String = when {
+        manifestBase.contains("github.io") ||
+            manifestBase.contains("raw.githubusercontent.com") -> RELEASE_DIR
+        else -> manifestBase
     }
 
     /**
@@ -464,10 +490,12 @@ class Updater @Inject constructor(
          * latest release asset with the same file name, so a fallback download
          * still passes the sha256 check in the manifest.
          */
+        const val RELEASE_DIR = "https://github.com/180lisilence/yunlu-room/releases/latest/download/"
+
         val APK_DIRS = listOf(
             MANIFEST_DIR,
             "https://lizyi.asia/yunlu2/",
-            "https://github.com/180lisilence/yunlu-room/releases/latest/download/",
+            RELEASE_DIR,
         )
         private const val PREFS = "yunlu_update_prefs"
         private const val KEY_IGNORED = "ignored_version_code"
@@ -475,6 +503,7 @@ class Updater @Inject constructor(
         private const val KEY_CHANNEL = "update_channel"
         private const val KEY_HISTORY = "update_history"
         private const val KEY_CACHE_JSON = "manifest_cache"
+        private const val KEY_CACHE_BASE = "manifest_cache_base"
         private const val KEY_CACHE_TIME = "manifest_cache_time"
         private const val KEY_LAST_ERROR = "last_error"
         private const val KEY_LAST_CHECK = "last_check_at"
