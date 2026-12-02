@@ -37,6 +37,7 @@ import com.yunlu.kongjian.data.SafeStore
 import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
 import com.yunlu.kongjian.feature.home.HomeShell
 import com.yunlu.kongjian.feature.clean.SpaceCleanScreen
+import com.yunlu.kongjian.feature.feedback.FeedbackScreen
 import com.yunlu.kongjian.feature.privacy.PrivacyScreen
 import com.yunlu.kongjian.feature.settings.SettingsScreen
 import com.yunlu.kongjian.feature.storage.StorageScreen
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
+                                    onOpenFeedback = { navController.navigate("feedback") },
                                 )
                             }
                             composable(
@@ -104,6 +106,9 @@ class MainActivity : ComponentActivity() {
                             }
                             composable("clean") {
                                 SpaceCleanScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("feedback") {
+                                FeedbackScreen(onBack = { navController.popBackStack() })
                             }
                         }
                         AppUpdateDialog()

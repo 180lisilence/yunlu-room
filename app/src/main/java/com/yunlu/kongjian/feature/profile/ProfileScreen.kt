@@ -42,6 +42,7 @@ fun ProfileScreen(
     onOpenStorage: () -> Unit,
     onOpenUsage: () -> Unit,
     onOpenSite: () -> Unit,
+    onOpenFeedback: () -> Unit,
 ) {
     val context = LocalContext.current
     val updateViewModel: UpdateCheckViewModel = hiltViewModel()
@@ -122,6 +123,12 @@ fun ProfileScreen(
                 ProfileRow(title = "使用周报", subtitle = "近 7 天各应用前台时长与启动次数", onClick = onOpenUsage)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 ProfileRow(title = "官方网站", subtitle = "180lisilence.github.io/yunlu-room", onClick = onOpenSite)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                ProfileRow(
+                    title = "意见反馈",
+                    subtitle = "遇到问题或想加功能，写好内容由你自己提交",
+                    onClick = onOpenFeedback,
+                )
             }
         }
 

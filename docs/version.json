@@ -1,15 +1,15 @@
 {
-  "versionCode": 30038,
-  "versionName": "3.0.4.005",
-  "apk": "yunlu-space-3.0.4.005.apk",
+  "versionCode": 30039,
+  "versionName": "3.0.4.006",
+  "apk": "yunlu-space-3.0.4.006.apk",
   "size": 7655337,
-  "sha256": "97dd8226ff2c8d482922d1aee3412f9d5de7af73985bc20712bb687bfa97a210",
+  "sha256": "427d31cd2534be4a2cbaacaf6e910b4ffc23d57f03fe41cd874d309445753530",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.005"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.0.4.006"
   ],
-  "note": "mumu / Android 15 实测回归修复：① 撤销「使用情况访问」后，部分 ROM（Android 15）仍会对少数包返回非零存储数字，旧逻辑因此误判成「统计正常」，页面既不提示又把半截数字当真——现改为以权限检查为准，无权限即整页按安装包估算并标注「按安装包估算」，缓存数字一并归零。② 存储概览页同步同一判定，不再出现「系统应用 0 B 却无任何说明」。③ 已在 Android 15（MuMu，SM-A5560）实测：授权时 161 MB / 496 MB / 20.3 MB 且无标记；撤权后出现「按安装包估算」、缓存 0 B；两种状态均无崩溃。"
+  "note": "新增「意见反馈」页：在应用内写下问题或建议，自动附上版本、机型与系统信息，可一键复制或直接跳转 GitHub Issues 提交；全部在本机生成，应用本身不上传任何内容。入口位于「我的 → 意见反馈」。"
 }

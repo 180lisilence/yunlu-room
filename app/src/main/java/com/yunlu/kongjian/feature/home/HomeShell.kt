@@ -54,6 +54,7 @@ fun HomeShell(
     onOpenUsage: () -> Unit,
     onOpenClean: () -> Unit,
     onOpenSite: () -> Unit,
+    onOpenFeedback: () -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
 
@@ -76,6 +77,7 @@ fun HomeShell(
                     onOpenStorage = onOpenStorage,
                     onOpenUsage = onOpenUsage,
                     onOpenSite = onOpenSite,
+                    onOpenFeedback = onOpenFeedback,
                 )
             }
         }
