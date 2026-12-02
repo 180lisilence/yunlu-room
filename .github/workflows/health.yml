@@ -1,0 +1,104 @@
+name: distribution health
+
+# Runs outside the self-hosted server on purpose: if lizyi.asia goes away, this
+# probe still runs and still files the issue. Weekly on Monday 09:00 CST.
+on:
+  schedule:
+    - cron: '0 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe every distribution source
+        id: probe
+        run: |
+          set -u
+          failed=0
+          report=""
+          for u in \
+            https://lizyi.asia/yunlu/version.json \
+            https://lizyi.asia/yunlu2/version.json \
+            https://180lisilence.github.io/yunlu-room/version.json \
+            https://raw.githubusercontent.com/180lisilence/yunlu-room/main/docs/version.json
+          do
+            code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$u" || echo 000)
+            echo "$u -> $code"
+            report="$report\n- \`$u\` -> $code"
+            if [ "$code" != "200" ]; then failed=1; fi
+          done
+          printf 'report<<EOF\n%b\nEOF\n' "$report" >> "$GITHUB_OUTPUT"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          exit $failed
+
+      - name: Check that all mirrors agree on the version
+        if: success()
+        run: |
+          set -u
+          vj=$(curl -s -m 20 https://180lisilence.github.io/yunlu-room/version.json | grep -o '"versionCode": [0-9]*' | head -1)
+          echo "pages $vj"
+          raw=$(curl -s -m 20 https://raw.githubusercontent.com/180lisilence/yunlu-room/main/docs/version.json | grep -o '"versionCode": [0-9]*' | head -1)
+          echo "raw   $raw"
+          code=${vj#*: }
+          same=$(echo "$raw" | grep -o '[0-9]*')
+          if [ "$same" != "$code" ]; then
+            echo "::error::manifest drift: pages=$code raw=$same"
+            exit 1
+          fi
+
+      - name: Check the latest release asset matches the manifest
+        if: success()
+        run: |
+          set -eu
+          apk=$(curl -s -m 20 https://180lisilence.github.io/yunlu-room/version.json | grep -o '"apk": "[^"]*"' | cut -d'"' -f4)
+          size=$(curl -s -m 20 https://180lisilence.github.io/yunlu-room/version.json | grep -o '"size": [0-9]*' | grep -o '[0-9]*')
+          echo "manifest apk=$apk size=$size"
+          url=$(curl -s -m 20 -H 'Accept: application/vnd.github+json' \
+            https://api.github.com/repos/180lisilence/yunlu-room/releases/latest \
+            | grep -o '"browser_download_url": "[^"]*"' | head -1 | cut -d'"' -f4)
+          echo "release asset $url"
+          case "$url" in
+            *"$apk") ;;
+            *) echo "::error::latest release asset does not match manifest apk"; exit 1 ;;
+          esac
+          got=$(curl -sIL -m 30 "$url" | awk 'BEGIN{IGNORECASE=1} /^content-length:/{gsub(/[^0-9]/,"",$2); print $2}' | tail -1)
+          echo "remote size $got"
+          if [ -n "$got" ] && [ "$got" != "$size" ]; then
+            echo "::error::size mismatch: manifest=$size remote=$got"
+            exit 1
+          fi
+
+      - name: File an issue when something is down
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = [
+              '自动巡检发现分发链路异常，请按《云麓空间-服务器下线应急预案》第 4 节处理。',
+              '',
+              '```',
+              `${{ steps.probe.outputs.report }}`,
+              '```',
+              '',
+              `运行记录：${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            ].join('\n');
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              labels: 'health', state: 'open', per_page: 1,
+            });
+            if (existing.data.length) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing.data[0].number, body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title: '分发链路巡检失败', labels: ['health'], body,
+              });
+            }
