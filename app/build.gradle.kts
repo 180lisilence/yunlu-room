@@ -6,6 +6,17 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+import java.util.Properties
+
+// Release signing lives in an untracked local file (keystore.properties); the
+// keystore itself stays outside the repo. Missing file => release falls back to
+// debug signing so CI/local builds still assemble.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) load(keystorePropsFile.inputStream())
+}
+val hasReleaseKey = keystorePropsFile.exists() && keystoreProps.getProperty("storeFile") != null
+
 android {
     namespace = "com.yunlu.kongjian"
     compileSdk = 35
@@ -14,8 +25,19 @@ android {
         applicationId = "com.yunlu.kongjian"
         minSdk = 24
         targetSdk = 35
-        versionCode = 31001
-        versionName = "3.1.0.001"
+        versionCode = 31002
+        versionName = "3.1.0.002"
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -25,6 +47,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
