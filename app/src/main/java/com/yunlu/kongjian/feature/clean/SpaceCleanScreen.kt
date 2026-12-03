@@ -310,7 +310,7 @@ fun SpaceCleanScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "未授予「所有文件访问」，只能看到本应用自己的缓存。",
+                            text = "未授予「所有文件访问」，暂不能扫描公共存储目录（Download、缩略图、残留等）；应用列表、权限查看与系统卸载不受影响。",
                             fontSize = 11.sp,
                             modifier = Modifier.weight(1f),
                             color = MaterialTheme.colorScheme.error,

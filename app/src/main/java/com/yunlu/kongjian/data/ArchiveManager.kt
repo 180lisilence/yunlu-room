@@ -122,8 +122,8 @@ class ArchiveManager @Inject constructor(
             if (!root.exists() && !root.mkdirs()) {
                 return@withContext ArchiveResult(error = "ERR_MKDIR")
             }
-            val safeLabel = label.replace(UNSAFE_CHARS, "_").take(40).ifBlank { packageName }
-            val safeVersion = versionName.replace(UNSAFE_CHARS, "_")
+            val safeLabel = com.yunlu.kongjian.core.rules.CleanRules.safeFileName(label, packageName)
+            val safeVersion = com.yunlu.kongjian.core.rules.CleanRules.safeFileName(versionName, "unknown")
             val outFile = File(root, "$safeLabel-v$safeVersion-$packageName.kaz")
 
             val manifestJson = buildManifestJson(
@@ -396,6 +396,5 @@ class ArchiveManager @Inject constructor(
         private const val DEFAULT_BUFFER_SIZE = 64 * 1024
         /** 4GB per-archive cap to prevent storage exhaustion. */
         private const val MAX_ARCHIVE_BYTES = 4L * 1024 * 1024 * 1024
-        private val UNSAFE_CHARS = Regex("[^\\p{L}\\p{N}._-]")
     }
 }

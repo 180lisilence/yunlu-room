@@ -78,8 +78,8 @@ class ApkExtractor @Inject constructor(
             }
 
             // 主包不叫 base.apk，用「应用名-v版本-包名.apk」，用户一眼能认出来
-            val safeLabel = label.replace(UNSAFE_CHARS, "_").take(40).ifBlank { packageName }
-            val safeVersion = version.replace(UNSAFE_CHARS, "_")
+            val safeLabel = com.yunlu.kongjian.core.rules.CleanRules.safeFileName(label, packageName)
+            val safeVersion = com.yunlu.kongjian.core.rules.CleanRules.safeFileName(version, "unknown")
             val mainApkName = "$safeLabel-v$safeVersion-$packageName.apk"
 
             val target = File(extractRoot(), folderName(label, version, packageName))
@@ -364,8 +364,8 @@ class ApkExtractor @Inject constructor(
     private fun extractRoot(): File = File(context.filesDir, EXTRACT_DIR)
 
     private fun folderName(label: String, version: String, packageName: String): String {
-        val safeLabel = label.replace(UNSAFE_CHARS, "_").take(40).ifBlank { packageName }
-        val safeVersion = version.replace(UNSAFE_CHARS, "_")
+        val safeLabel = com.yunlu.kongjian.core.rules.CleanRules.safeFileName(label, packageName)
+        val safeVersion = com.yunlu.kongjian.core.rules.CleanRules.safeFileName(version, "unknown")
         return "$safeLabel-$safeVersion-${Integer.toHexString(packageName.hashCode())}"
     }
 
@@ -377,7 +377,6 @@ class ApkExtractor @Inject constructor(
         const val EXTRACT_DIR = "apk_extract"
         const val DOWNLOAD_SUBDIR = "云麓空间"
         const val FILE_PROVIDER_SUFFIX = "fileprovider"
-        private val UNSAFE_CHARS = Regex("[^\\p{L}\\p{N}._-]")
     }
 }
 

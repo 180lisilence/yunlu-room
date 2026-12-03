@@ -256,7 +256,7 @@ private fun JunkTab(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "没有它只能扫到本应用自己的缓存目录；授权后可以扫 Download、缩略图缓存和残留安装包。这个权限只用于清扫，不读你的文件内容。",
+                        text = "没有它暂不能扫描公共存储目录；授权后可以扫 Download、缩略图缓存和残留安装包。这个权限只用于清扫，不读你的文件内容。",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

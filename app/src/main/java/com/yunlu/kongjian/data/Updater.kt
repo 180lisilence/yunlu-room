@@ -9,7 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.yunlu.kongjian.BuildConfig
-import com.yunlu.kongjian.core.rules.CleanRules
+import com.yunlu.kongjian.core.rules.UpdateRules
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -143,7 +143,9 @@ class Updater @Inject constructor(
                 .putString(KEY_LAST_REMOTE, json.optString("versionName").ifBlank { "unknown" })
                 .putInt(KEY_LAST_REMOTE_CODE, remoteCode)
                 .apply()
-            if (remoteCode in 1..BuildConfig.VERSION_CODE) return@runCatching null
+            if (!UpdateRules.isNewer(remoteCode, BuildConfig.VERSION_CODE)) {
+                return@runCatching null
+            }
 
             // Server-side revocation: our build is listed in `revoked`, so the
             // offer becomes mandatory and the skip flag is ignored.
@@ -156,13 +158,13 @@ class Updater @Inject constructor(
             // Mandatory builds ignore the gate; rollout <= 0 or >= 100 means all.
             val critical = json.optBoolean("critical", false) || revoked
             val rollout = json.optInt("rollout", 100)
-            if (!critical && rollout in 1..99 && rolloutBucket() >= rollout) {
+            if (!UpdateRules.passesRollout(critical, rollout, rolloutBucket())) {
                 return@runCatching null
             }
 
             val versionName = json.optString("versionName").ifBlank { "unknown" }
             if (remoteCode == 0 &&
-                compareVersion(versionName, BuildConfig.VERSION_NAME) <= 0
+                !UpdateRules.isNewerByName(versionName, BuildConfig.VERSION_NAME)
             ) {
                 return@runCatching null
             }
@@ -351,7 +353,7 @@ class Updater @Inject constructor(
     private fun rolloutBucket(): Int {
         val stored = prefs.getInt(KEY_ROLLOUT_BUCKET, -1)
         if (stored in 0..99) return stored
-        val fresh = (0..99).random()
+        val fresh = UpdateRules.clampBucket((0..99).random())
         prefs.edit().putInt(KEY_ROLLOUT_BUCKET, fresh).apply()
         return fresh
     }
@@ -465,9 +467,6 @@ class Updater @Inject constructor(
             conn.disconnect()
         }
     }
-
-    /** Numeric segment comparison, e.g. "3.0.0.004" > "3.0.0.003". */
-    private fun compareVersion(a: String, b: String): Int = CleanRules.compareVersion(a, b)
 
     companion object {
         const val MANIFEST_DIR = "https://lizyi.asia/yunlu/"

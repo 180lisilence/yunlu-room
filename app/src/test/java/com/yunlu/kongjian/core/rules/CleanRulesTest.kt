@@ -137,4 +137,29 @@ class CleanRulesTest {
         assertEquals(0, CleanRules.compareVersion("abc", "0"))
         assertEquals(1, CleanRules.compareVersion("3.0.4.001", ""))
     }
+
+    // ---- 文件名清洗 -----------------------------------------------------
+
+    @Test
+    fun `unsafe file characters become underscore`() {
+        assertEquals("My_App", CleanRules.safeFileName("My/App", "fallback"))
+        assertEquals("a.b_c-d", CleanRules.safeFileName("a.b_c-d", "fallback"))
+    }
+
+    @Test
+    fun `blank name falls back to package`() {
+        assertEquals("com.example.app", CleanRules.safeFileName("", "com.example.app"))
+        assertEquals("com.example.app", CleanRules.safeFileName("   ", "com.example.app"))
+    }
+
+    @Test
+    fun `long label is trimmed to max length`() {
+        val raw = "x".repeat(60)
+        assertEquals(40, CleanRules.safeFileName(raw, "fb").length)
+    }
+
+    @Test
+    fun `safe name keeps dots underscores and dashes`() {
+        assertEquals("v3.0.4_001", CleanRules.safeFileName("v3.0.4_001", "fb"))
+    }
 }

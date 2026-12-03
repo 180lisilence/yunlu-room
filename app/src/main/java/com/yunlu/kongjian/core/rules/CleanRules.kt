@@ -100,4 +100,18 @@ object CleanRules {
     /** True when [file] already sits inside the app trash folder. */
     fun isInTrash(file: File, trashRoot: File): Boolean =
         isUnderRoot(file.absolutePath.replace('\\', '/'), trashRoot.absolutePath.replace('\\', '/'))
+
+    /** Characters a filesystem name cannot safely carry; replaced with `_`. */
+    private val UNSAFE_FILE_CHARS = Regex("[^\\p{L}\\p{N}._-]")
+
+    /**
+     * Sanitizes a label/version fragment before it becomes an extracted file
+     * or folder name: illegal characters collapse to `_`, long labels are
+     * trimmed, and a blank result falls back to [fallback].
+     */
+    fun safeFileName(raw: String, fallback: String, maxLength: Int = 40): String {
+        if (raw.isBlank()) return fallback
+        val cleaned = UNSAFE_FILE_CHARS.replace(raw, "_").take(maxLength)
+        return cleaned.ifBlank { fallback }
+    }
 }
