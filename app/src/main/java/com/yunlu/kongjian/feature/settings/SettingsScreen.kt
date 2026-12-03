@@ -85,6 +85,7 @@ fun SettingsScreen(
     val ignoredVersion by viewModel.ignoredVersionCode.collectAsStateWithLifecycle()
     val betaChannel by viewModel.betaChannel.collectAsStateWithLifecycle()
     val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
+    val capabilitySummary by viewModel.capabilitySummary.collectAsStateWithLifecycle()
     val shizukuTest by viewModel.shizukuTest.collectAsStateWithLifecycle()
     val apkSummary by viewModel.apkSummary.collectAsStateWithLifecycle()
     val silentState by viewModel.silentState.collectAsStateWithLifecycle()
@@ -358,6 +359,44 @@ fun SettingsScreen(
                                 Text(stringResource(R.string.settings_shizuku_selftest))
                             }
                         }
+                    }
+                }
+
+                // ---- 03 capability tiers -----------------------------
+                SectionCard(
+                    title = stringResource(R.string.settings_capability_title),
+                    pill = when {
+                        capabilitySummary.hasPrivilegedBackend -> "提权已就绪"
+                        capabilitySummary.missingPermissionTier.isEmpty() -> "基础权限齐全"
+                        else -> "部分权限未解锁"
+                    },
+                    pillDanger = !capabilitySummary.hasPrivilegedBackend &&
+                        capabilitySummary.missingPermissionTier.isNotEmpty(),
+                ) {
+                    CapabilityRow(
+                        label = stringResource(R.string.settings_capability_usage),
+                        unlocked = capabilitySummary.canShowUsageUi,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    CapabilityRow(
+                        label = stringResource(R.string.settings_capability_storage),
+                        unlocked = capabilitySummary.canScanPublicStorage,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    CapabilityRow(
+                        label = stringResource(R.string.settings_capability_privileged),
+                        unlocked = capabilitySummary.hasPrivilegedBackend,
+                    )
+                    if (capabilitySummary.missingPermissionTier.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.settings_capability_missing,
+                                capabilitySummary.missingPermissionTier.joinToString("、"),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
@@ -816,6 +855,18 @@ private fun StatusPill(text: String, danger: Boolean = false) {
             style = MaterialTheme.typography.labelSmall,
             color = color,
         )
+    }
+}
+
+@Composable
+private fun CapabilityRow(label: String, unlocked: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        StatusPill(if (unlocked) "已解锁" else "未解锁", danger = !unlocked)
     }
 }
 

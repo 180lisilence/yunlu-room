@@ -266,4 +266,9 @@
     <string name="settings_shizuku_open">打开 Shizuku</string>
     <string name="settings_shizuku_refresh">刷新状态</string>
     <string name="settings_shizuku_selftest">自检</string>
+    <string name="settings_capability_title">能力分层</string>
+    <string name="settings_capability_usage">读取应用使用记录</string>
+    <string name="settings_capability_storage">公共存储扫描</string>
+    <string name="settings_capability_privileged">提权后端（Shizuku / Root）</string>
+    <string name="settings_capability_missing">未解锁：%1$s</string>
 </resources>

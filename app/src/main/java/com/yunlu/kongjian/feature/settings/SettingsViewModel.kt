@@ -24,6 +24,7 @@ class SettingsViewModel @Inject constructor(
     private val updater: Updater,
     private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
     private val inspector: com.yunlu.kongjian.data.ApkFileInspector,
+    private val capabilities: com.yunlu.kongjian.core.permission.CapabilityRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
@@ -52,6 +53,27 @@ class SettingsViewModel @Inject constructor(
     private val _shizukuStatus = MutableStateFlow(com.yunlu.kongjian.data.shell.ShellStatus.UNAVAILABLE)
     val shizukuStatus: StateFlow<com.yunlu.kongjian.data.shell.ShellStatus> = _shizukuStatus.asStateFlow()
 
+    /** Snapshot of which capability tiers are unlocked, refreshed on [refresh]. */
+    private val _capabilitySummary = MutableStateFlow(CapabilitySummary())
+    val capabilitySummary: StateFlow<CapabilitySummary> = _capabilitySummary.asStateFlow()
+
+    /**
+     * Re-evaluates every capability through the central repository. Pure local
+     * probes (usage stats, all-files, install/query) run here; the privileged
+     * tier still delegates to the Shizuku bridge.
+     */
+    fun refreshCapabilities() {
+        val granted = capabilities.granted()
+        _capabilitySummary.value = CapabilitySummary(
+            canShowUsageUi = capabilities.canShowUsageUi(),
+            canScanPublicStorage = capabilities.canScanPublicStorage(),
+            hasPrivilegedBackend = capabilities.hasPrivilegedBackend(),
+            missingPermissionTier = com.yunlu.kongjian.core.permission.CapabilityRules
+                .missingInTier(granted, com.yunlu.kongjian.core.permission.CapabilityTier.PERMISSION)
+                .map { it.name },
+        )
+    }
+
     /**
      * Re-evaluates the bridge. Commands go through Shizuku.newProcess, so status
      * is a plain availability+permission check — there is no connection phase
@@ -59,6 +81,7 @@ class SettingsViewModel @Inject constructor(
      */
     fun refreshShizuku() {
         _shizukuStatus.value = shizuku.status()
+        refreshCapabilities()
     }
 
     private val _shizukuTest = MutableStateFlow<String?>(null)
@@ -380,6 +403,7 @@ class SettingsViewModel @Inject constructor(
      */
     init {
         refresh()
+        refreshCapabilities()
         // Shizuku is optional: a missing/denied server must never break settings.
         runCatching {
             shizuku.bind { _shizukuStatus.value = com.yunlu.kongjian.data.shell.ShellStatus.READY }
@@ -387,6 +411,14 @@ class SettingsViewModel @Inject constructor(
         }
     }
 }
+
+/** Snapshot used to render the permission-tier summary in the settings screen. */
+data class CapabilitySummary(
+    val canShowUsageUi: Boolean = false,
+    val canScanPublicStorage: Boolean = false,
+    val hasPrivilegedBackend: Boolean = false,
+    val missingPermissionTier: List<String> = emptyList(),
+)
 
 /** Outcome of "open extract dir". */
 sealed interface OpenDirResult {
