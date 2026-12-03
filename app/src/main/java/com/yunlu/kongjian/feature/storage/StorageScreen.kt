@@ -246,7 +246,11 @@ private fun SummaryCard(summary: StorageSummary) {
             Spacer(Modifier.height(8.dp))
             StorageLine(stringResource(R.string.storage_user_apps), summary.userTotalBytes)
             StorageLine(stringResource(R.string.storage_system_apps), summary.systemTotalBytes)
-            StorageLine(stringResource(R.string.storage_cache), summary.cacheTotalBytes)
+            StorageLine(
+                stringResource(R.string.storage_cache),
+                summary.cacheTotalBytes,
+                readable = summary.cacheReadable,
+            )
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             StorageLine(
                 stringResource(R.string.storage_total),
@@ -258,7 +262,12 @@ private fun SummaryCard(summary: StorageSummary) {
 }
 
 @Composable
-private fun StorageLine(label: String, value: Long, bold: Boolean = false) {
+private fun StorageLine(
+    label: String,
+    value: Long,
+    bold: Boolean = false,
+    readable: Boolean = true,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -269,7 +278,7 @@ private fun StorageLine(label: String, value: Long, bold: Boolean = false) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = formatFileSize(LocalContext.current, value),
+            text = if (readable) formatFileSize(LocalContext.current, value) else "--",
             style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
         )
     }

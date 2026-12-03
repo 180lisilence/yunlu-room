@@ -18,10 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,11 +26,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.R
-import com.yunlu.kongjian.ui.update.UpdateCheckDialog
-import com.yunlu.kongjian.ui.update.UpdateCheckViewModel
 
 @Composable
 fun ProfileScreen(
@@ -45,8 +38,6 @@ fun ProfileScreen(
     onOpenFeedback: () -> Unit,
 ) {
     val context = LocalContext.current
-    val updateViewModel: UpdateCheckViewModel = hiltViewModel()
-    var showUpdateCheck by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -111,12 +102,7 @@ fun ProfileScreen(
                 .padding(horizontal = 16.dp),
         ) {
             Column {
-                ProfileRow(title = "检查更新", subtitle = "当前 ${BuildConfig.VERSION_NAME} · 点此检测新版本", onClick = {
-                    updateViewModel.check()
-                    showUpdateCheck = true
-                })
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                ProfileRow(title = "设置", subtitle = "更新、Shizuku、外观、存储、关于", onClick = onOpenSettings)
+                ProfileRow(title = "设置", subtitle = "版本检查、Shizuku、外观、存储、关于", onClick = onOpenSettings)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 ProfileRow(title = "存储概览", subtitle = "设备空间构成与应用占用排行", onClick = onOpenStorage)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
@@ -160,13 +146,6 @@ fun ProfileScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
         )
-
-        if (showUpdateCheck) {
-            UpdateCheckDialog(
-                onClose = { showUpdateCheck = false },
-                viewModel = updateViewModel,
-            )
-        }
     }
 }
 

@@ -81,6 +81,7 @@ class StorageViewModel @Inject constructor(
                 systemTotalBytes = systemTotal,
                 cacheTotalBytes = cacheTotal,
                 estimateOnly = statsUnreadable,
+                cacheReadable = !statsUnreadable,
             )
             _isLoading.value = false
         }

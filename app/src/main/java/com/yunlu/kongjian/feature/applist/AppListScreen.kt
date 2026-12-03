@@ -492,8 +492,9 @@ fun AppListScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = formatFileSize(context, app.storageBytes) +
-                                                " · " + stringResource(R.string.slim_idle_tag),
+                                            text = com.yunlu.kongjian.core.util.formatSizeOrUnknown(
+                                                context, app.storageBytes,
+                                            ) + " · " + stringResource(R.string.slim_idle_tag),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -562,24 +563,9 @@ private fun AppRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(start = 0.dp, end = 12.dp, top = rowVertical, bottom = rowVertical),
+                .padding(start = 12.dp, end = 12.dp, top = rowVertical, bottom = rowVertical),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 左侧状态光条：选中是品牌绿，普通是冷蓝低透明，列表整体有了“机架指示灯”的节奏。
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (compact) 28.dp else 38.dp)
-                    .background(
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
-                        },
-                        shape = RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp),
-                    ),
-            )
-            Spacer(Modifier.width(11.dp))
             AppIcon(app, iconSize)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -589,26 +575,20 @@ private fun AppRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = app.packageName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sizeText = if (app.storageBytes > 0) {
-                    formatFileSize(context, app.storageBytes)
-                } else {
-                    formatFileSize(context, app.apkSizeBytes)
-                }
-                val usage = app.usage
-                val lastUsedText = if (usage != null && usage.hasData && usage.lastUsedTime > 0) {
-                    " · 最近 ${formatDateTime(usage.lastUsedTime)}"
-                } else {
-                    ""
+                val sizeBytes = if (app.storageBytes > 0L) app.storageBytes else app.apkSizeBytes
+                val sizeText = com.yunlu.kongjian.core.util.formatSizeOrUnknown(context, sizeBytes)
+                val secondLine = buildString {
+                    append(sizeText)
+                    val version = app.versionName
+                    if (!version.isBlank() && version != "-") append(" · v$version")
+                    val usage = app.usage
+                    if (usage != null && usage.hasData && usage.lastUsedTime > 0) {
+                        append(" · 最近 ")
+                        append(com.yunlu.kongjian.core.util.formatDateTime(usage.lastUsedTime))
+                    }
                 }
                 Text(
-                    text = "$sizeText · v${app.versionName} · ${formatDateTime(app.firstInstallTime)}$lastUsedText",
+                    text = secondLine,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -745,7 +725,11 @@ private fun StorageSummaryCard(
                     )
                     SummaryItem(
                         label = stringResource(R.string.storage_cache),
-                        value = formatFileSize(context, summary.cacheTotalBytes),
+                        value = if (summary.cacheReadable) {
+                            formatFileSize(context, summary.cacheTotalBytes)
+                        } else {
+                            "--"
+                        },
                         accent = Color(0xFFFFB74D),
                         modifier = Modifier.weight(1f),
                     )

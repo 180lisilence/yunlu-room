@@ -38,6 +38,11 @@ data class StorageSummary(
     val cacheTotalBytes: Long,
     /** True when the numbers come from APK size only (storage stats unreadable). */
     val estimateOnly: Boolean = false,
+    /**
+     * True when cache bytes could actually be measured. When false the cache
+     * figure is unknown and the UI must show `--`, never a misleading 0 B.
+     */
+    val cacheReadable: Boolean = false,
 )
 
 /** State of a batch-extract run. */
@@ -132,7 +137,8 @@ class AppListViewModel @Inject constructor(
                     measured
                 }
                 // Cache bytes also come from storage stats, so they are just as
-                // unreliable without the grant; show 0 instead of a half value.
+                // unreliable without the grant; mark them unreadable rather than
+                // rendering a misleading 0 B.
                 val cacheTotal = if (statsUnreadable) {
                     0L
                 } else {
@@ -160,6 +166,7 @@ class AppListViewModel @Inject constructor(
                     systemTotalBytes = systemTotal,
                     cacheTotalBytes = cacheTotal,
                     estimateOnly = statsUnreadable,
+                    cacheReadable = !statsUnreadable,
                 )
             }
         }

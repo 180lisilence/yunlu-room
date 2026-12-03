@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,7 +115,8 @@ private fun BottomNavBar(current: Int, onSelect: (Int) -> Unit, modifier: Modifi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TABS.forEachIndexed { index, label ->
-                val color = if (index == current) active else idle
+                val selected = index == current
+                val color = if (selected) active else idle
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -122,13 +125,23 @@ private fun BottomNavBar(current: Int, onSelect: (Int) -> Unit, modifier: Modifi
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    TabIcon(index = index, color = color, active = index == current)
+                    TabIcon(index = index, color = color, active = selected)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = label,
                         fontSize = 12.sp,
                         color = color,
-                        fontWeight = if (index == current) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    // Bottom indicator bar: a filled pill under the selected tab
+                    // keeps the active state legible against the dark background.
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (selected) active else Color.Transparent),
                     )
                 }
             }

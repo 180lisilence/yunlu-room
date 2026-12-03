@@ -18,7 +18,7 @@ data class CategoryGroup(
     val title: String,
     val apps: List<AppInfo>,
 ) {
-    val totalBytes: Long get() = apps.sumOf { it.storageBytes }
+    val totalBytes: Long get() = apps.sumOf { it.storageBytes.takeIf { b -> b > 0L } ?: it.apkSizeBytes }
 }
 
 @HiltViewModel

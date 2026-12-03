@@ -146,7 +146,9 @@ private fun CategoryCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "${group.apps.size} 个 · ${formatSize(group.totalBytes)}",
+                        text = group.totalBytes.takeIf { it > 0L }
+                            ?.let { "${group.apps.size} 个 · ${formatSize(it)}" }
+                            ?: "${group.apps.size} 个",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -190,11 +192,14 @@ private fun CategoryCard(
                                 overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            Text(
-                                text = formatSize(app.storageBytes),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            val displayBytes = app.storageBytes.takeIf { it > 0L } ?: app.apkSizeBytes
+                            displayBytes.takeIf { it > 0L }?.let { size ->
+                                Text(
+                                    text = formatSize(size),
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         Text(
                             text = if (app.enabled) "" else "已停用",
