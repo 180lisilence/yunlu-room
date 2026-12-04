@@ -22,7 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +58,9 @@ fun HomeShell(
     onOpenSite: () -> Unit,
     onOpenFeedback: () -> Unit,
 ) {
-    var tab by remember { mutableIntStateOf(0) }
+    // rememberSaveable keeps the selected tab across navigating to a secondary
+    // screen (settings/storage/...) and back, instead of resetting to 应用.
+    var tab by rememberSaveable { mutableIntStateOf(0) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(

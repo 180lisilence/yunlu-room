@@ -130,10 +130,7 @@ fun ProfileScreen(
         ) {
             Column {
                 KeyValueRow("版本", BuildConfig.VERSION_NAME)
-                KeyValueRow("内部编号", BuildConfig.VERSION_CODE.toString())
-                KeyValueRow("包名", context.packageName)
-                KeyValueRow("更新地址", "lizyi.asia/yunlu")
-                KeyValueRow("源码", "github.com/180lisilence")
+                KeyValueRow("开发者", "云麓出品")
             }
         }
 

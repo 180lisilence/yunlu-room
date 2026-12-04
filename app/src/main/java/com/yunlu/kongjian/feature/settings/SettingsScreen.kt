@@ -626,23 +626,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_about),
                 ) {
                     MonoKeyValue("版本", BuildConfig.VERSION_NAME)
-                    MonoKeyValue("内部编号", BuildConfig.VERSION_CODE.toString())
-                    MonoKeyValue("更新地址", "lizyi.asia/yunlu")
-                    MonoKeyValue("源码", "github.com/180lisilence")
-                    Hairline()
-                    MonoKeyValue("官网", "180lisilence.github.io/yunlu-room")
-                    TextButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://180lisilence.github.io/yunlu-room/"),
-                                    )
-                                )
-                            }
-                        },
-                    ) { Text(stringResource(R.string.settings_open_site)) }
+                    MonoKeyValue("开发者", "云麓出品")
                 }
 
                 // ---- 08 inspect ---------------------------------------

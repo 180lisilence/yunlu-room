@@ -113,7 +113,6 @@ class MainActivity : ComponentActivity() {
                         }
                         AppUpdateDialog()
                         ModeIntroDialog()
-                        FarewellDialog()
                         CrashReportDialog()
                     }
                 }
@@ -188,74 +187,6 @@ private fun ModeIntroDialog() {
 @InstallIn(SingletonComponent::class)
 interface ModeIntroEntryPoint {
     fun safeStore(): SafeStore
-}
-
-/**
- * One-shot farewell for the final release (3.1). Deliberately declared after
- * [ModeIntroDialog] so a first-run user picks their mode before being told the
- * project is over, and gated on `introSeen` so the two dialogs never stack.
- */
-@Composable
-private fun FarewellDialog() {
-    val context = LocalContext.current
-    val store = remember {
-        EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            ModeIntroEntryPoint::class.java,
-        ).safeStore()
-    }
-    var visible by remember { mutableStateOf(store.introSeen && !store.farewellSeen) }
-    if (!visible) return
-    AlertDialog(
-        onDismissRequest = {
-            store.farewellSeen = true
-            visible = false
-        },
-        title = { Text("云麓空间 · 收官") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("3.1 是最后一个版本。之后不再新增功能，也不会有功能型更新。")
-                Text("")
-                Text(
-                    "从 1.0 的「看得见、卸得掉」，到 3.x 的存储拆分、回收站清理、" +
-                        "权限风险提示和六源更新，该做的都做完了。"
-                )
-                Text("")
-                Text(
-                    "数据全部留在本机，应用可以继续用。万一哪天服务器下线，" +
-                        "更新链路会自动改走 GitHub 那条路。"
-                )
-                Text("")
-                Text("三代方案、复盘记录和回归清单都在仓库里公开，没有藏起来。")
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    store.farewellSeen = true
-                    visible = false
-                }
-            ) { Text("知道了") }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                android.net.Uri.parse(
-                                    "https://180lisilence.github.io/yunlu-room"
-                                ),
-                            )
-                        )
-                    }
-                    store.farewellSeen = true
-                    visible = false
-                }
-            ) { Text("去仓库看看") }
-        },
-    )
 }
 
 /**
