@@ -271,4 +271,25 @@
     <string name="settings_capability_storage">公共存储扫描</string>
     <string name="settings_capability_privileged">提权后端（Shizuku / Root）</string>
     <string name="settings_capability_missing">未解锁：%1$s</string>
+
+    <!-- Privacy score report (编号 15) -->
+    <string name="privacy_section_title">隐私评分</string>
+    <string name="privacy_score_label">得分 %1$d / 100</string>
+    <string name="privacy_level_excellent">优秀</string>
+    <string name="privacy_level_good">良好</string>
+    <string name="privacy_level_fair">一般</string>
+    <string name="privacy_level_warn">需注意</string>
+    <string name="privacy_level_poor">风险较高</string>
+    <string name="privacy_note">评分基于本地已授予危险权限、识别到的追踪 SDK 与后台唤醒组件，仅作参考。</string>
+    <string name="privacy_trackers">追踪 SDK</string>
+
+    <!-- Quick Settings tile & home widget (编号 14) -->
+    <string name="tile_label">一键清理</string>
+    <string name="widget_title">存储概览</string>
+    <string name="widget_description">在桌面展示本机存储占用，点击进入云麓空间</string>
+    <string name="widget_refresh_desc">刷新存储统计</string>
+    <string name="widget_loading">读取中…</string>
+    <string name="widget_unavailable">暂不可用</string>
+    <string name="widget_used_format">已用 %1$s / %2$s</string>
+    <string name="widget_free_format">可用 %1$s</string>
 </resources>

@@ -123,6 +123,36 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!--
+          Quick Settings tile (编号 14): tap to open the clean-up page.
+          Exported so the system QS panel can bind to it.
+        -->
+        <service
+            android:name=".feature.quicktile.CleanerTileService"
+            android:exported="true"
+            android:label="@string/tile_label"
+            android:icon="@mipmap/ic_launcher"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!--
+          Home-screen widget (编号 14): storage overview, tap to open the app.
+        -->
+        <receiver
+            android:name=".feature.widget.StorageWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/storage_widget_info" />
+        </receiver>
+
     </application>
 
 </manifest>

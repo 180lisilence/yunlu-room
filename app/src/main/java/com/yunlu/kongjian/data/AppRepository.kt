@@ -562,6 +562,84 @@ class AppRepository @Inject constructor(
     fun buildLaunchIntent(packageName: String): Intent? =
         packageManager.getLaunchIntentForPackage(packageName)
 
+    // ----------------------------------------------------- privacy signals
+
+    /**
+     * Distinct known tracker/analytics family keys identified from the app's
+     * own dex identifiers. Reuses [com.yunlu.kongjian.core.rules.TrackerRules];
+     * returns an empty list when nothing matches or the APK cannot be read.
+     */
+    suspend fun trackerFamilies(packageName: String): List<String> = withContext(Dispatchers.IO) {
+        val identifiers = readDexIdentifiers(packageName)
+        com.yunlu.kongjian.core.rules.TrackerRules.groupByIdentifiers(identifiers).keys.toList()
+    }
+
+    /**
+     * Count of sensitive background components (boot/wake receivers and
+     * background services) that can launch the app without the user opening
+     * it. Read-only; no permission beyond querying packages.
+     */
+    suspend fun backgroundComponentCount(packageName: String): Int = withContext(Dispatchers.IO) {
+        runCatching {
+            val info = packageManager.getPackageInfo(
+                packageName,
+                PackageManager.GET_RECEIVERS or PackageManager.GET_SERVICES or PackageManager.GET_PROVIDERS,
+            )
+            var count = 0
+            // ActivityInfo 不暴露已注册的 intent-filter actions, so the wake
+            // receiver check falls back to the component's class/name, which
+            // conventionally carries boot / reboot / screen-on keywords.
+            info.receivers?.forEach { receiver ->
+                val name = (receiver.name ?: "").lowercase()
+                if (com.yunlu.kongjian.core.rules.PrivacyScoreRules.isWakeComponentName(name)) count++
+            }
+            info.services?.forEach { _ -> count++ }
+            info.providers?.forEach { _ -> count++ }
+            count
+        }.getOrDefault(0)
+    }
+
+    /**
+     * Conservative identifier list pulled from the APK's classes.dex entries.
+     * We cannot run a full dex parser here; the source file paths of the APK
+     * and its declared class names give enough substrings to match the small
+     * built-in tracker rule table.
+     */
+    private fun readDexIdentifiers(packageName: String): List<String> {
+        val appInfo = runCatching {
+            packageManager.getApplicationInfo(packageName, 0)
+        }.getOrNull() ?: return emptyList()
+        val source = appInfo.sourceDir ?: return emptyList()
+        val labels = mutableSetOf<String>()
+        runCatching {
+            // Split the APK zip and pull class-name strings out of the dex
+            // entries; entries are already lowercase package paths.
+            java.util.zip.ZipFile(source).use { zip ->
+                zip.entries().toList().asSequence()
+                    .filter { it.name.startsWith("classes") && it.name.endsWith(".dex") }
+                    .take(4)
+                    .forEach { entry ->
+                        zip.getInputStream(entry).use { input ->
+                            val bytes = input.readBytes()
+                            // ASCII/UTF-8 class path fragments only.
+                            val text = String(bytes, Charsets.UTF_8)
+                            TrackerRules_PATTERNS.forEach { frag ->
+                                if (text.contains(frag, ignoreCase = true)) labels.add(frag)
+                            }
+                        }
+                    }
+            }
+        }
+        return labels.toList()
+    }
+
+    /** Fragments shared with [com.yunlu.kongjian.core.rules.TrackerRules] families. */
+    private val TrackerRules_PATTERNS = listOf(
+        "umeng", "umanalytics", "baidu.mobstat", "mtj.android", "ttma", "mt.a.tencent",
+        "alibaba.mob", "umengcloud", "firebase.analytics", "google.firebase",
+        "admob", "google.ads", "appsflyer", "sensorsdata", "geetest", "bugly",
+    )
+
     /** 30s TTL for the usage cache: fresh enough for a detail-page revisit. */
     private val usageCacheTtlMs = 30_000L
 }

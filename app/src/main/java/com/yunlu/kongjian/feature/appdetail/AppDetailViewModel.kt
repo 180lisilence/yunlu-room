@@ -39,6 +39,19 @@ data class UsageUiState(
     val permissionGranted: Boolean = false,
 )
 
+/** Privacy score report for the currently viewed app (编号 15). */
+data class PrivacyReport(
+    val score: Int,
+    val level: com.yunlu.kongjian.core.rules.PrivacyScoreRules.Level,
+    val signals: List<com.yunlu.kongjian.core.rules.PrivacyScoreRules.Signal>,
+    val trackerFamilies: List<String>,
+)
+
+data class PrivacyUiState(
+    val isLoading: Boolean = false,
+    val report: PrivacyReport? = null,
+)
+
 /**
  * Extraction is kept separate from [AppDetailUiState] so that a long-running
  * copy never re-triggers the detail reload, and so the UI can show progress
@@ -87,6 +100,9 @@ class AppDetailViewModel @Inject constructor(
     private val _usageState = MutableStateFlow(UsageUiState())
     val usageState: StateFlow<UsageUiState> = _usageState.asStateFlow()
 
+    private val _privacyState = MutableStateFlow(PrivacyUiState())
+    val privacyState: StateFlow<PrivacyUiState> = _privacyState.asStateFlow()
+
     init {
         load()
         // Bind the optional Shizuku shell bridge; no-op when it is absent.
@@ -122,6 +138,17 @@ class AppDetailViewModel @Inject constructor(
             } else {
                 _usageState.value = UsageUiState(isLoading = false, permissionGranted = false)
             }
+            // Privacy report: granted dangerous perms + tracker families +
+            // background components. All local reads; failure degrades to no report.
+            _privacyState.value = PrivacyUiState(isLoading = true)
+            val dangerous = detail?.permissions.orEmpty().count { it.dangerous && it.granted }
+            val trackers = runCatching { repository.trackerFamilies(packageName) }.getOrDefault(emptyList())
+            val bg = runCatching { repository.backgroundComponentCount(packageName) }.getOrDefault(0)
+            val score = com.yunlu.kongjian.core.rules.PrivacyScoreRules.score(dangerous, trackers.size, bg)
+            val signals = com.yunlu.kongjian.core.rules.PrivacyScoreRules.evaluate(dangerous, trackers, bg)
+            _privacyState.value = PrivacyUiState(
+                report = PrivacyReport(score, com.yunlu.kongjian.core.rules.PrivacyScoreRules.level(score), signals, trackers),
+            )
         }
     }
 

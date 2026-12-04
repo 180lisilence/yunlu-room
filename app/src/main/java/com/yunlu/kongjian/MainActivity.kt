@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,16 +47,30 @@ import com.yunlu.kongjian.ui.theme.AppManagerTheme
 import com.yunlu.kongjian.ui.update.AppUpdateDialog
 import dagger.hilt.android.AndroidEntryPoint
 
+/** Deep-link extra carried by the QS tile / home widget into [MainActivity]. */
+const val EXTRA_TARGET_ROUTE = "target_route"
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Deep link from the QS tile / home widget: open the requested route.
+        val targetRoute = intent?.getStringExtra(EXTRA_TARGET_ROUTE)
         setContent {
             AppManagerTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val navController = rememberNavController()
+                        // Apply the entry deep link once, after the graph is built.
+                        LaunchedEffect(targetRoute) {
+                            if (!targetRoute.isNullOrBlank() &&
+                                listOf("home", "settings", "privacy", "storage", "usage", "clean", "feedback")
+                                    .contains(targetRoute)
+                            ) {
+                                navController.navigate(targetRoute)
+                            }
+                        }
                         NavHost(navController = navController, startDestination = "home") {
                             composable("home") {
                                 HomeShell(

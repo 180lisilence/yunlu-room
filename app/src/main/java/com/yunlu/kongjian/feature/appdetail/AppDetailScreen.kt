@@ -84,6 +84,7 @@ fun AppDetailScreen(
     val extractState by viewModel.extractState.collectAsStateWithLifecycle()
     val storageState by viewModel.storageState.collectAsStateWithLifecycle()
     val usageState by viewModel.usageState.collectAsStateWithLifecycle()
+    val privacyState by viewModel.privacyState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -228,6 +229,7 @@ fun AppDetailScreen(
                             storageUsage = storageState.usage,
                             storageLoading = storageState.isLoading,
                             usageState = usageState,
+                            privacyReport = privacyState.report,
                             onOpenSettingsUsage = {
                                 try {
                                     context.startActivity(viewModel.buildUsageSettingsIntent())
@@ -438,6 +440,7 @@ private fun DetailContent(
     storageUsage: StorageUsage?,
     storageLoading: Boolean,
     usageState: UsageUiState,
+    privacyReport: PrivacyReport?,
     onOpenSettingsUsage: () -> Unit,
     onOpen: () -> Unit,
     onAppInfo: () -> Unit,
@@ -556,6 +559,11 @@ private fun DetailContent(
         // ---- Usage stats (V3 B2) ----
         item {
             UsageCard(state = usageState, onOpenSettings = onOpenSettingsUsage)
+        }
+
+        // ---- Privacy score report (编号 15) ----
+        privacyReport?.let { report ->
+            item { PrivacyCard(report = report) }
         }
 
         // ---- Shizuku-backed actions (only when the bridge is ready) ----
@@ -738,8 +746,89 @@ private fun DetailContent(
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, monospace: Boolean = false) {
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+private fun PrivacyCard(report: PrivacyReport) {
+    val levelText = when (report.level) {
+        com.yunlu.kongjian.core.rules.PrivacyScoreRules.Level.EXCELLENT ->
+            stringResource(R.string.privacy_level_excellent)
+        com.yunlu.kongjian.core.rules.PrivacyScoreRules.Level.GOOD ->
+            stringResource(R.string.privacy_level_good)
+        com.yunlu.kongjian.core.rules.PrivacyScoreRules.Level.FAIR ->
+            stringResource(R.string.privacy_level_fair)
+        com.yunlu.kongjian.core.rules.PrivacyScoreRules.Level.WARN ->
+            stringResource(R.string.privacy_level_warn)
+        com.yunlu.kongjian.core.rules.PrivacyScoreRules.Level.POOR ->
+            stringResource(R.string.privacy_level_poor)
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.privacy_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.privacy_score_label, report.score),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = levelText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            report.signals.forEach { signal ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (signal.ok) "✓" else "!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (signal.ok) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        modifier = Modifier.width(20.dp),
+                    )
+                    Text(
+                        text = signal.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.width(96.dp),
+                    )
+                    Text(
+                        text = signal.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (report.trackerFamilies.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.privacy_trackers) +
+                        "：" + report.trackerFamilies.joinToString("、"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.privacy_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, monospace: Boolean = false) {    Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
