@@ -40,11 +40,6 @@ object PrivacyScoreRules {
     /** Each background-sensitive component costs this much. */
     const val PENALTY_PER_BACKGROUND_COMPONENT = 4
 
-    /** Cap on how much one signal group can subtract, so a large count cannot zero the score alone. */
-    const val CAP_DANGEROUS_PERM = 30
-    const val CAP_TRACKER = 24
-    const val CAP_BACKGROUND_COMPONENT = 16
-
     /**
      * Sensitive component kinds that can launch or keep the app alive in the
      * background. Activity entries are intentionally excluded: they only run
@@ -81,9 +76,9 @@ object PrivacyScoreRules {
         trackerFamilies: Int,
         backgroundComponents: Int,
     ): Int {
-        val permPenalty = (grantedDangerousPerms * PENALTY_PER_DANGEROUS_PERM).coerceAtMost(CAP_DANGEROUS_PERM)
-        val trackerPenalty = (trackerFamilies * PENALTY_PER_TRACKER).coerceAtMost(CAP_TRACKER)
-        val bgPenalty = (backgroundComponents * PENALTY_PER_BACKGROUND_COMPONENT).coerceAtMost(CAP_BACKGROUND_COMPONENT)
+        val permPenalty = grantedDangerousPerms * PENALTY_PER_DANGEROUS_PERM
+        val trackerPenalty = trackerFamilies * PENALTY_PER_TRACKER
+        val bgPenalty = backgroundComponents * PENALTY_PER_BACKGROUND_COMPONENT
         return (100 - permPenalty - trackerPenalty - bgPenalty).coerceIn(0, 100)
     }
 
@@ -136,7 +131,7 @@ object PrivacyScoreRules {
                 ok = permOk,
                 detail = if (permOk) "未申请危险权限" else "已授予 $grantedDangerousPerms 项危险权限",
                 penalty = if (!permOk) {
-                    (grantedDangerousPerms * PENALTY_PER_DANGEROUS_PERM).coerceAtMost(CAP_DANGEROUS_PERM)
+                    grantedDangerousPerms * PENALTY_PER_DANGEROUS_PERM
                 } else 0,
             ),
             Signal(
@@ -145,7 +140,7 @@ object PrivacyScoreRules {
                 ok = trackerOk,
                 detail = if (trackerOk) "未识别到常见追踪 SDK" else "识别到 ${trackerFamilies.size} 类追踪 SDK",
                 penalty = if (!trackerOk) {
-                    (trackerFamilies.size * PENALTY_PER_TRACKER).coerceAtMost(CAP_TRACKER)
+                    trackerFamilies.size * PENALTY_PER_TRACKER
                 } else 0,
             ),
             Signal(
@@ -154,7 +149,7 @@ object PrivacyScoreRules {
                 ok = bgOk,
                 detail = if (bgOk) "无可被后台唤醒的组件" else "$backgroundComponents 个后台接收器 / 服务",
                 penalty = if (!bgOk) {
-                    (backgroundComponents * PENALTY_PER_BACKGROUND_COMPONENT).coerceAtMost(CAP_BACKGROUND_COMPONENT)
+                    backgroundComponents * PENALTY_PER_BACKGROUND_COMPONENT
                 } else 0,
             ),
         )

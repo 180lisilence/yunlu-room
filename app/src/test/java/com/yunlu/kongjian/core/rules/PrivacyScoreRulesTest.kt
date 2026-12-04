@@ -33,13 +33,12 @@ class PrivacyScoreRulesTest {
     }
 
     @Test
-    fun `penalties are capped per group`() {
-        // 10 dangerous perms would otherwise cost 60; capped at 30.
+    fun `penalties scale linearly per group`() {
+        // 10 dangerous perms cost 60; 10 trackers cost 80.
         val perm = PrivacyScoreRules.score(10, 0, 0)
-        assertEquals(70, perm)
-        // 10 trackers would cost 80; capped at 24.
+        assertEquals(40, perm)
         val tracker = PrivacyScoreRules.score(0, 10, 0)
-        assertEquals(76, tracker)
+        assertEquals(20, tracker)
     }
 
     @Test
