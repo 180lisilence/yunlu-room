@@ -59,6 +59,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.R
 import com.yunlu.kongjian.core.util.formatFileSize
@@ -97,6 +98,18 @@ fun SettingsScreen(
     ) { uri ->
         if (uri == null) viewModel.clearApkSummary() else viewModel.parsePickedApk(uri, null)
     }
+    // System usage-access page; on return, re-probe the capability set so the
+    // row flips to 已解锁 without leaving settings.
+    val usageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { viewModel.refreshCapabilities() }
+
+    fun openUsageAccessSettings() {
+        runCatching {
+            usageLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+    }
+
     val lastFailure by viewModel.lastFailure.collectAsStateWithLifecycle()
     val bundles by viewModel.bundles.collectAsStateWithLifecycle()
     var bundleSheet by remember { mutableStateOf<ExtractedBundleItem?>(null) }
@@ -376,6 +389,7 @@ fun SettingsScreen(
                     CapabilityRow(
                         label = stringResource(R.string.settings_capability_usage),
                         unlocked = capabilitySummary.canShowUsageUi,
+                        onGrant = { openUsageAccessSettings() },
                     )
                     Spacer(Modifier.height(6.dp))
                     CapabilityRow(
@@ -843,13 +857,20 @@ private fun StatusPill(text: String, danger: Boolean = false) {
 }
 
 @Composable
-private fun CapabilityRow(label: String, unlocked: Boolean) {
+private fun CapabilityRow(
+    label: String,
+    unlocked: Boolean,
+    onGrant: (() -> Unit)? = null,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = label,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
         )
+        if (!unlocked && onGrant != null) {
+            TextButton(onClick = onGrant) { Text("去授予") }
+        }
         StatusPill(if (unlocked) "已解锁" else "未解锁", danger = !unlocked)
     }
 }

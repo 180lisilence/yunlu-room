@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.provider.Settings
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -44,6 +49,18 @@ fun UsageScreen(
     viewModel: UsageViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // Returning from the system usage-access page: re-probe the permission and
+    // reload the weekly report in one shot, no manual re-entry required.
+    val usageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { viewModel.refresh() }
+
+    fun openUsageAccessSettings() {
+        runCatching {
+            usageLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -66,10 +83,18 @@ fun UsageScreen(
                     Modifier.fillMaxSize().padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "还没有「使用情况访问」权限，去 设置 → 06 ENTRY 打开后再回来。",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "还没有「使用情况访问」权限，开启后才能展示各应用的使用时长、启动次数与使用周报。",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { openUsageAccessSettings() }) {
+                            Text("去授予使用记录")
+                        }
+                    }
                 }
                 state.rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("近 7 天没有可统计的使用记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
