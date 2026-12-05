@@ -2,9 +2,12 @@ package com.yunlu.kongjian
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +38,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import com.yunlu.kongjian.data.SafeStore
+import com.yunlu.kongjian.data.AppRepository
 import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
 import com.yunlu.kongjian.feature.home.HomeShell
 import com.yunlu.kongjian.feature.clean.SpaceCleanScreen
@@ -145,13 +149,50 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ModeIntroDialog() {
     val context = LocalContext.current
-    val store = remember {
+    val entryPoint = remember {
         EntryPointAccessors.fromApplication(
             context.applicationContext,
             ModeIntroEntryPoint::class.java,
-        ).safeStore()
+        )
     }
+    val store = entryPoint.safeStore()
+    val repository = entryPoint.appRepository()
     var visible by remember { mutableStateOf(!store.introSeen) }
+    // Enhanced mode's all-files page still needs opening after the usage-stats
+    // system page returns to the app, so the two special-permission pages do not
+    // stack on top of each other.
+    var pendingAllFiles by remember { mutableStateOf(false) }
+
+    fun launchAllFiles() {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    android.net.Uri.parse("package:${context.packageName}"),
+                ),
+            )
+        }
+    }
+
+    val usageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (pendingAllFiles) {
+            pendingAllFiles = false
+            launchAllFiles()
+        }
+    }
+
+    // Usage access is a special (non-runtime) permission held via AppOps; the
+    // system exposes no in-app grant dialog, so we route the user straight to
+    // the system usage-access page during first run. No-op when already granted.
+    fun launchUsageAccess() {
+        if (repository.hasUsageStatsPermission()) return
+        runCatching {
+            usageLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+    }
+
     if (!visible) return
     AlertDialog(
         onDismissRequest = { /* 必须选一个模式，不允许空白关闭 */ },
@@ -159,11 +200,15 @@ private fun ModeIntroDialog() {
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "基础模式：不申请任何特殊权限。应用列表、详细信息、权限、签名、系统卸载、导出 APK 都能用。",
+                    "基础模式：不申请文件访问权限。应用列表、详细信息、权限、签名、系统卸载、导出 APK 都能用。",
                 )
                 Text("")
                 Text(
                     "增强模式：在基础模式之上申请「所有文件访问」，用来扫描垃圾、重复文件、空文件夹、卸载残留和微信/QQ 专清。清理走回收站，7 天内可恢复。",
+                )
+                Text("")
+                Text(
+                    "使用记录：用于展示各应用的使用时长、启动次数与使用周报。接下来可在系统页面直接授予；不授予不影响应用管理，时长与周报将不显示。",
                 )
                 Text("")
                 Text("随时可以在「设置」里切换，也可以随时把权限收回。")
@@ -175,13 +220,11 @@ private fun ModeIntroDialog() {
                     store.enhanced = true
                     store.introSeen = true
                     visible = false
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                android.net.Uri.parse("package:${context.packageName}"),
-                            ),
-                        )
+                    if (!repository.hasUsageStatsPermission()) {
+                        pendingAllFiles = true
+                        launchUsageAccess()
+                    } else {
+                        launchAllFiles()
                     }
                 }
             ) { Text("增强模式") }
@@ -192,6 +235,7 @@ private fun ModeIntroDialog() {
                     store.enhanced = false
                     store.introSeen = true
                     visible = false
+                    launchUsageAccess()
                 }
             ) { Text("基础模式") }
         },
@@ -202,6 +246,7 @@ private fun ModeIntroDialog() {
 @InstallIn(SingletonComponent::class)
 interface ModeIntroEntryPoint {
     fun safeStore(): SafeStore
+    fun appRepository(): AppRepository
 }
 
 /**
