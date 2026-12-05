@@ -1,0 +1,7 @@
+# 21 云麓空间
+定位：Kotlin + Jetpack Compose 原生安卓「应用管理器」单机工具（Hilt 依赖注入，release 包，无加固、无网络、无服务端），二开空间集中在 UI 文案、提取链路与系统接口能力扩展。
+
+后续开发方向：
+a. 品牌化/界面定制：改 app_name、主题色、图标与全部中文文案（strings.xml 主语言 + values-* 多语言同改），仅展示层，不动逻辑。
+b. 提取链路改造：导出目录名（现硬编码「下载/云麓空间」）、分片集打包策略、缓存目录 apk_extract、FileProvider authority 与 file_paths 配置。
+c. 系统能力扩展：系统应用静默卸载 / 权限授予入口（现 UI 文案已注明 V1.0 仅提示需 Shizuku/Root，实际未实现），需接 Shizuku 或 root 通道。
