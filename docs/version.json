@@ -1,15 +1,15 @@
 {
-  "versionCode": 31005,
-  "versionName": "3.1.0.005",
-  "apk": "yunlu-space-3.1.0.005.apk",
-  "size": 7689651,
-  "sha256": "040488541f5592806550d8277530aa25f83f5f2ad87d10136fe8ab3c29d6f7de",
+  "versionCode": 31006,
+  "versionName": "3.1.0.006",
+  "apk": "yunlu-space-3.1.0.006.apk",
+  "size": 7689655,
+  "sha256": "b928fd3909305799ea664aa470112dc420ff1e98fbe9a5a99c0113dd2c4ac7ce",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.005"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.006"
   ],
-  "note": "3.1.0.005：修正隐私评分扣分口径，极端权限/追踪/后台信号可扣至 0 分；详情页隐私评分、快捷磁贴与桌面部件沿用 3.1.0.004。数据全部留在本机，仅更新检查联网。"
+  "note": "3.1.0.006：首启引导内主动拉起「读取应用使用记录」授权页，当场授予即可，无需事后进系统设置翻找；隐私评分、快捷磁贴、桌面部件沿用 3.1.0.005。数据全部留在本机，仅更新检查联网。"
 }
