@@ -37,6 +37,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import com.yunlu.kongjian.core.AppLinks
 import com.yunlu.kongjian.data.SafeStore
 import com.yunlu.kongjian.data.AppRepository
 import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
@@ -91,7 +92,7 @@ class MainActivity : ComponentActivity() {
                                                 Intent(
                                                     Intent.ACTION_VIEW,
                                                     android.net.Uri.parse(
-                                                        "https://180lisilence.github.io/yunlu-room"
+                                                        AppLinks.WEBSITE_URL
                                                     ),
                                                 )
                                             )

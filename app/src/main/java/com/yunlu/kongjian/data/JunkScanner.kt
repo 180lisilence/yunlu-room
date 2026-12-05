@@ -171,7 +171,7 @@ class JunkScanner @Inject constructor(
      */
     fun scanBigFiles(minBytes: Long = 30L * 1024L * 1024L): List<JunkItem> {
         val ext = Environment.getExternalStorageDirectory() ?: return emptyList()
-        val roots = listOf("Download", "DCIM", "Movies", "Pictures", "Documents", "tencent")
+        val roots = SHARED_ROOTS
         val out = ArrayList<JunkItem>()
         for (name in roots) {
             val root = File(ext, name)

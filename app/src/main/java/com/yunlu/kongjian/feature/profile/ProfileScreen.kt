@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.R
+import com.yunlu.kongjian.core.AppLinks
 
 @Composable
 fun ProfileScreen(
@@ -108,7 +109,7 @@ fun ProfileScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 ProfileRow(title = "使用周报", subtitle = "近 7 天各应用前台时长与启动次数", onClick = onOpenUsage)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                ProfileRow(title = "官方网站", subtitle = "180lisilence.github.io/yunlu-room", onClick = onOpenSite)
+                ProfileRow(title = "官方网站", subtitle = AppLinks.WEBSITE_HOST_PATH, onClick = onOpenSite)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 ProfileRow(
                     title = "意见反馈",

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yunlu.kongjian.core.AppLinks
 
 /**
  * The full privacy statement, reachable from settings. Written as plain
@@ -86,7 +87,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
             )
             Section(
                 "网络请求",
-                "仅在检查更新时访问更新地址 https://lizyi.asia/yunlu/version.json 与镜像，用于获取版本号、包大小与 SHA-256；" +
+                "仅在检查更新时访问更新地址 ${AppLinks.MANIFEST_URL} 与镜像，用于获取版本号、包大小与 SHA-256；" +
                     "GitHub 仅在你主动打开官网时通过浏览器访问。下载过程不携带任何设备或应用数据。",
             )
             Section(
@@ -95,7 +96,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
             )
             Section(
                 "变更与联系方式",
-                "本说明随版本更新，重要变更会在更新说明里写清。发现问题可通过 GitHub 仓库 180lisilence/yunlu-room 提 issue。",
+                "本说明随版本更新，重要变更会在更新说明里写清。发现问题可通过 GitHub 仓库 ${AppLinks.REPO_NAME} 提 issue。",
             )
 
             Spacer(Modifier.height(28.dp))

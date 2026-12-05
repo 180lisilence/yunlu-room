@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yunlu.kongjian.BuildConfig
+import com.yunlu.kongjian.core.AppLinks
 import kotlinx.coroutines.delay
 import java.net.URLEncoder
 
@@ -198,7 +199,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     onClick = {
                         val payload = composePayload(kind, text, if (attachDevice) deviceInfo else "")
                         val title = "[反馈] " + if (text.isBlank()) kind else text.take(40)
-                        val url = ISSUE_BASE + "?title=" + enc(title) + "&body=" + enc(payload.take(6000))
+                        val url = AppLinks.ISSUE_URL + "?title=" + enc(title) + "&body=" + enc(payload.take(6000))
                         failure = try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                             null
@@ -232,8 +233,6 @@ fun FeedbackScreen(onBack: () -> Unit) {
         }
     }
 }
-
-private const val ISSUE_BASE = "https://github.com/180lisilence/yunlu-room/issues/new"
 
 private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 

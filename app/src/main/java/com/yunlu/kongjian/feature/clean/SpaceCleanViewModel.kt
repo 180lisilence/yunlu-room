@@ -535,7 +535,7 @@ class SpaceCleanViewModel @Inject constructor(
     }
 
     fun requestAccess() {
-        val intent = if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             Intent(
                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                 Uri.parse("package:" + context.packageName),

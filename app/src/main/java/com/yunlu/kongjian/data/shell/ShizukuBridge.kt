@@ -183,12 +183,11 @@ class ShizukuBridge @Inject constructor(
         val b64 = android.util.Base64.encodeToString(
             bytes, android.util.Base64.NO_WRAP
         )
-        val tmpB64 = "/data/local/tmp/yunlu_install.b64"
-        val tmpApk = "/data/local/tmp/yunlu_install.apk"
+        val tmpB64 = TMP_B64
+        val tmpApk = TMP_APK
         exec("rm -f $tmpB64 $tmpApk") ?: return "ERR: 无法写入临时目录"
 
-        // 256KB per command keeps every write comfortably inside ARG_MAX.
-        val chunk = 256 * 1024
+        val chunk = INSTALL_CHUNK_BYTES
         var offset = 0
         var round = 0
         while (offset < b64.length) {
@@ -247,5 +246,12 @@ class ShizukuBridge @Inject constructor(
 
         /** A bind attempt that has not connected in this window is treated as failed. */
         private const val CONNECT_TIMEOUT_MS = 8000L
+
+        /** Shell-writable scratch files for the silent-install handoff. */
+        private const val TMP_B64 = "/data/local/tmp/yunlu_install.b64"
+        private const val TMP_APK = "/data/local/tmp/yunlu_install.apk"
+
+        /** Base64 pushed per command; keeps every write well under ARG_MAX. */
+        private const val INSTALL_CHUNK_BYTES = 256 * 1024
     }
 }

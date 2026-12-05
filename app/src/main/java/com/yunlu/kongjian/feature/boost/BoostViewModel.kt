@@ -117,7 +117,7 @@ class BoostViewModel @Inject constructor(
 
     /** Sends the user to the system page that grants "all files access". */
     fun requestSharedAccess() {
-        val intent = if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             Intent(
                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                 Uri.parse("package:" + context.packageName),

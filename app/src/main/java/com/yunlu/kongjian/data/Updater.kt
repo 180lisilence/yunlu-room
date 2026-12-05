@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.yunlu.kongjian.BuildConfig
+import com.yunlu.kongjian.core.AppLinks
 import com.yunlu.kongjian.core.rules.UpdateRules
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -262,8 +263,8 @@ class Updater @Inject constructor(
      * manifest, so their binary lives on the release asset instead.
      */
     private fun apkBaseFor(manifestBase: String): String = when {
-        manifestBase.contains("github.io") ||
-            manifestBase.contains("raw.githubusercontent.com") -> RELEASE_DIR
+        manifestBase.contains(HOST_GITHUB_PAGES) ||
+            manifestBase.contains(HOST_GITHUB_RAW) -> RELEASE_DIR
         else -> manifestBase
     }
 
@@ -469,8 +470,15 @@ class Updater @Inject constructor(
     }
 
     companion object {
-        const val MANIFEST_DIR = "https://lizyi.asia/yunlu/"
-        const val MANIFEST_URL = MANIFEST_DIR + "version.json"
+        const val MANIFEST_DIR = AppLinks.MANIFEST_PRIMARY_DIR
+        const val MANIFEST_URL = AppLinks.MANIFEST_URL
+
+        /** nginx 同机的另一路径别名。 */
+        private const val NGINX_ALIAS_DIR = "https://lizyi.asia/yunlu2/"
+
+        /** Host markers used to tell the GitHub Pages / raw sources apart from our nginx. */
+        private const val HOST_GITHUB_PAGES = "github.io"
+        private const val HOST_GITHUB_RAW = "raw.githubusercontent.com"
 
         /**
          * Manifest hosts, tried in order. Two are our own nginx (same machine,
@@ -479,9 +487,9 @@ class Updater @Inject constructor(
          */
         val MANIFEST_DIRS = listOf(
             MANIFEST_DIR,
-            "https://lizyi.asia/yunlu2/",
-            "https://180lisilence.github.io/yunlu-room/",
-            "https://raw.githubusercontent.com/180lisilence/yunlu-room/main/docs/",
+            NGINX_ALIAS_DIR,
+            AppLinks.WEBSITE_URL + "/",
+            "https://raw.githubusercontent.com/${AppLinks.REPO_NAME}/main/docs/",
         )
 
         /**
@@ -489,11 +497,11 @@ class Updater @Inject constructor(
          * latest release asset with the same file name, so a fallback download
          * still passes the sha256 check in the manifest.
          */
-        const val RELEASE_DIR = "https://github.com/180lisilence/yunlu-room/releases/latest/download/"
+        const val RELEASE_DIR = "https://github.com/${AppLinks.REPO_NAME}/releases/latest/download/"
 
         val APK_DIRS = listOf(
             MANIFEST_DIR,
-            "https://lizyi.asia/yunlu2/",
+            NGINX_ALIAS_DIR,
             RELEASE_DIR,
         )
         private const val PREFS = "yunlu_update_prefs"

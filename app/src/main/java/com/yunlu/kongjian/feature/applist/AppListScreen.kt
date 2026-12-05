@@ -454,9 +454,9 @@ fun AppListScreen(
     // ---- Slim-down suggestions: big + idle apps --------------------------
     if (showSlim) {
         val suggestions = state.userApps
-            .filter { it.storageBytes >= 50L * 1024 * 1024 && it.usage.isIdle() }
+            .filter { it.storageBytes >= SLIM_MIN_BYTES && it.usage.isIdle() }
             .sortedByDescending { it.storageBytes }
-            .take(15)
+            .take(SLIM_MAX_ITEMS)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showSlim = false },
             title = { Text(stringResource(R.string.slim_title)) },
@@ -790,3 +790,9 @@ private fun SummaryItem(
         )
     }
 }
+
+/** 瘦身建议：占用达到该阈值且长期未使用才纳入候选。 */
+private const val SLIM_MIN_BYTES = 50L * 1024 * 1024
+
+/** 瘦身建议最多展示的条目数。 */
+private const val SLIM_MAX_ITEMS = 15

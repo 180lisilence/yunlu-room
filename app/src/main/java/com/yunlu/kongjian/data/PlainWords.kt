@@ -10,6 +10,10 @@ package com.yunlu.kongjian.data
  */
 object PlainWords {
 
+    /** 本应用自身包名及其权限前缀，避免裸包名散落各处。 */
+    private const val SELF_PACKAGE = "com.yunlu.kongjian"
+    private const val SELF_PACKAGE_PREFIX = "com.yunlu.kongjian."
+
     private val permissions = mapOf(
         "INTERNET" to "联网",
         "ACCESS_NETWORK_STATE" to "查看网络状态",
@@ -78,7 +82,7 @@ object PlainWords {
         permissions[short]?.let { return it }
         selfPermissions[short]?.let { return it }
         return when {
-            name.startsWith("com.yunlu.kongjian.") -> "本应用自定义权限"
+            name.startsWith(SELF_PACKAGE_PREFIX) -> "本应用自定义权限"
             name.startsWith("com.android.") || name.startsWith("android.permission.") ->
                 "系统权限（作用未知）"
             else -> "其他应用授予的权限"
@@ -106,7 +110,7 @@ object PlainWords {
             "RECEIVE_BOOT_COMPLETED" -> "开机后能自动启动"
             "SYSTEM_ALERT_WINDOW" -> "能在其他应用上层显示窗口"
             "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" -> "系统自动生成，不是真实授权"
-            else -> if (name.startsWith("com.yunlu.kongjian.")) "应用自己声明，仅本应用可用" else ""
+            else -> if (name.startsWith(SELF_PACKAGE_PREFIX)) "应用自己声明，仅本应用可用" else ""
         }
     }
 
@@ -119,7 +123,7 @@ object PlainWords {
         "com.huawei.appmarket" -> "华为应用市场"
         "com.oppo.market" -> "OPPO 软件商店"
         "com.vivo.appstore" -> "vivo 应用商店"
-        "com.yunlu.kongjian" -> "云麓空间更新器"
+        SELF_PACKAGE -> "云麓空间更新器"
         "com.android.shell" -> "adb 安装"
         else -> "第三方安装（$pkg）"
     }
