@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Process
 import android.os.storage.StorageManager
 import android.util.Log
+import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.core.model.AppDetail
 import com.yunlu.kongjian.core.model.DeviceStorage
 import com.yunlu.kongjian.core.model.IDLE_THRESHOLD_MS
@@ -360,7 +361,7 @@ class AppRepository @Inject constructor(
                             // Only the first failures are logged: a missing usage-
                         // stats AppOp fails for every package, and 200 identical
                             // stack traces would hide everything else.
-                            if (failures.incrementAndGet() <= 3) {
+                            if (failures.incrementAndGet() <= 3 && BuildConfig.DEBUG) {
                                 Log.w(TAG, "queryStatsForPackage($pkg) failed", error)
                             }
                         }.getOrDefault(0L)
@@ -369,7 +370,7 @@ class AppRepository @Inject constructor(
                 }
             }.mapNotNull { it.await() }.toMap()
         }.also { result ->
-            if (failures.get() > 0) {
+            if (failures.get() > 0 && BuildConfig.DEBUG) {
                 Log.w(TAG, "storage stats failed for ${failures.get()}/${total.get()} packages")
             }
         }

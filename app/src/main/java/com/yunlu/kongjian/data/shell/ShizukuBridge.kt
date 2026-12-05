@@ -215,30 +215,51 @@ class ShizukuBridge @Inject constructor(
         return install
     }
 
-    fun forceStop(packageName: String): String? = exec("am force-stop $packageName")
+    fun forceStop(packageName: String): String? {
+        if (!safeArg(packageName)) return "ERR: 非法包名"
+        return exec("am force-stop $packageName")
+    }
 
-    fun setEnabled(packageName: String, enabled: Boolean): String? =
-        exec("pm ${if (enabled) "enable" else "disable-user"} --user 0 $packageName")
+    fun setEnabled(packageName: String, enabled: Boolean): String? {
+        if (!safeArg(packageName)) return "ERR: 非法包名"
+        return exec("pm ${if (enabled) "enable" else "disable-user"} --user 0 $packageName")
+    }
 
-    fun clearCache(packageName: String): String? =
-        exec("pm clear --cache-only $packageName")
+    fun clearCache(packageName: String): String? {
+        if (!safeArg(packageName)) return "ERR: 非法包名"
+        return exec("pm clear --cache-only $packageName")
+    }
 
-    fun uninstallUser(packageName: String): String? =
-        exec("pm uninstall --user 0 $packageName")
+    fun uninstallUser(packageName: String): String? {
+        if (!safeArg(packageName)) return "ERR: 非法包名"
+        return exec("pm uninstall --user 0 $packageName")
+    }
 
     /** Grants a runtime permission to another package through the shell. */
-    fun grantPermission(packageName: String, permission: String): String? =
-        exec("pm grant $packageName $permission 2>&1; echo DONE")
+    fun grantPermission(packageName: String, permission: String): String? {
+        if (!safeArg(packageName) || !safeArg(permission)) return "ERR: 非法参数"
+        return exec("pm grant $packageName $permission 2>&1; echo DONE")
+    }
 
     /** Revokes a runtime permission from another package through the shell. */
-    fun revokePermission(packageName: String, permission: String): String? =
-        exec("pm revoke $packageName $permission 2>&1; echo DONE")
+    fun revokePermission(packageName: String, permission: String): String? {
+        if (!safeArg(packageName) || !safeArg(permission)) return "ERR: 非法参数"
+        return exec("pm revoke $packageName $permission 2>&1; echo DONE")
+    }
 
     /** Reads the current runtime grant state of one permission. */
     fun permissionState(packageName: String, permission: String): Boolean {
+        if (!safeArg(packageName) || !safeArg(permission)) return false
         val out = exec("pm check-permission $packageName $permission") ?: return false
         return out.contains("granted") && !out.contains("denied")
     }
+
+    /**
+     * Package/permission names only ever contain letters, digits, `.` and `_`.
+     * Reject anything else before it is interpolated into a `sh -c` command,
+     * so a crafted identifier cannot inject shell metacharacters.
+     */
+    private fun safeArg(value: String): Boolean = SAFE_ARG.matches(value)
 
     companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
@@ -253,5 +274,8 @@ class ShizukuBridge @Inject constructor(
 
         /** Base64 pushed per command; keeps every write well under ARG_MAX. */
         private const val INSTALL_CHUNK_BYTES = 256 * 1024
+
+        /** Allowed characters for interpolated package/permission arguments. */
+        private val SAFE_ARG = Regex("^[A-Za-z0-9_.]+$")
     }
 }

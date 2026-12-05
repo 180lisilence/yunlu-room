@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import com.yunlu.kongjian.BuildConfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunlu.kongjian.core.model.AppInfo
@@ -140,7 +141,7 @@ class SpaceCleanViewModel @Inject constructor(
             is Map<*, *> -> " n=${value.size}"
             else -> ""
         }
-        Log.i(TAG, "$stage ${took}ms$count")
+        if (BuildConfig.DEBUG) Log.i(TAG, "$stage ${took}ms$count")
         return value
     }
 

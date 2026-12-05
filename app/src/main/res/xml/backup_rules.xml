@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Full-backup rules (API 23–30). allowBackup is false at the application level;
+  this rule additionally excludes every private file so the app's installed-app
+  list, usage records, cleanup whitelist and update cache never leave the device
+  via adb backup / cloud backup.
+-->
+<full-backup-content>
+    <exclude domain="root" path="." />
+</full-backup-content>

@@ -197,11 +197,13 @@ class ArchiveManager @Inject constructor(
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory && entry.name.startsWith("apks/")) {
-                        val out = File(outDir, entry.name.substringAfterLast('/'))
-                        out.outputStream().buffered().use { outStream ->
-                            zip.copyTo(outStream)
+                        val out = safeEntry(outDir, entry.name)
+                        if (out != null) {
+                            out.outputStream().buffered().use { outStream ->
+                                zip.copyTo(outStream)
+                            }
+                            written += out
                         }
-                        written += out
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -230,8 +232,10 @@ class ArchiveManager @Inject constructor(
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory && entry.name.startsWith("apks/")) {
-                        stored[entry.name.substringAfterLast('/')] =
-                            sha256Stream(zip)
+                        val name = entry.name.substringAfterLast('/')
+                        if (name.isNotBlank() && name != "." && name != "..") {
+                            stored[name] = sha256Stream(zip)
+                        }
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -388,6 +392,18 @@ class ArchiveManager @Inject constructor(
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
+
+    /**
+     * Resolve an archive entry inside [outDir], rejecting anything that
+     * canonicalises outside it (Zip Slip). Returns null for blank/parent names.
+     */
+    private fun safeEntry(outDir: File, entryName: String): File? {
+        val name = entryName.substringAfterLast('/')
+        if (name.isBlank() || name == "." || name == "..") return null
+        val out = File(outDir, name)
+        val base = outDir.canonicalPath
+        return if (out.canonicalPath.startsWith(base + File.separator)) out else null
+    }
 
     companion object {
         const val ARCHIVE_DIR = "archive"
