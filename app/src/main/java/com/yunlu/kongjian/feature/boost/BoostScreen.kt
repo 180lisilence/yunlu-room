@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yunlu.kongjian.core.util.formatFileSize
 
 @Composable
 fun BoostScreen(
@@ -238,6 +240,7 @@ private fun JunkTab(
     val selectedBytes = junk.filter { it.checked }.sumOf { it.bytes }
     val selectedCount = junk.count { it.checked }
     var confirmOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (!shared) {
@@ -275,7 +278,7 @@ private fun JunkTab(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (scanning) "扫描中…" else "可清理 ${selectedBytes / 1024 / 1024} MB",
+                    text = if (scanning) "扫描中…" else "可清理 ${formatFileSize(context, selectedBytes)}",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -354,7 +357,7 @@ private fun JunkTab(
                             )
                         }
                         Text(
-                            text = if (item.bytes > 0) "${item.bytes / 1024 / 1024} MB" else "0 MB",
+                            text = formatFileSize(context, item.bytes),
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -371,7 +374,7 @@ private fun JunkTab(
             title = { Text("确认清理 $selectedCount 项？") },
             text = {
                 Text(
-                    text = "将移动 ${selectedBytes / 1024 / 1024} MB 到回收站，7 天内可在「空间清理 → 回收站」恢复。",
+                    text = "将移动 ${formatFileSize(context, selectedBytes)} 到回收站，7 天内可在「空间清理 → 回收站」恢复。",
                     fontSize = 13.sp,
                 )
             },
@@ -401,6 +404,7 @@ private fun CacheTab(
     onOpen: (String) -> Unit,
     onSilent: () -> Unit,
 ) {
+    val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -413,7 +417,7 @@ private fun CacheTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "${rows.sumOf { it.cacheBytes } / 1024 / 1024} MB",
+                    text = formatFileSize(context, rows.sumOf { it.cacheBytes }),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
@@ -492,7 +496,7 @@ private fun CacheTab(
                             )
                         }
                         Text(
-                            text = "${row.cacheBytes / 1024 / 1024} MB",
+                            text = formatFileSize(context, row.cacheBytes),
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.primary,

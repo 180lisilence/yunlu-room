@@ -136,7 +136,6 @@ fun SpaceCleanScreen(
                     .verticalScroll(rememberScrollState()),
             ) {
                 Hero(
-                    reclaimableMb = state.reclaimable / 1024 / 1024,
                     reclaimable = state.reclaimable,
                     enhanced = state.enhanced,
                 )
@@ -401,7 +400,7 @@ fun SpaceCleanScreen(
 }
 
 @Composable
-private fun Hero(reclaimableMb: Long, reclaimable: Long, enhanced: Boolean) {
+private fun Hero(reclaimable: Long, enhanced: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -431,7 +430,7 @@ private fun Hero(reclaimableMb: Long, reclaimable: Long, enhanced: Boolean) {
             Text(
                 text = when {
                     !enhanced -> "基础模式"
-                    reclaimable > 0 -> "可以清理出 ${reclaimableMb} MB"
+                    reclaimable > 0 -> "可以清理出 ${mb(reclaimable)}"
                     else -> "手机很干净"
                 },
                 fontSize = 19.sp,
