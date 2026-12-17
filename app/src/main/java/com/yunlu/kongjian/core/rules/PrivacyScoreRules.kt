@@ -40,6 +40,18 @@ object PrivacyScoreRules {
     /** Each background-sensitive component costs this much. */
     const val PENALTY_PER_BACKGROUND_COMPONENT = 4
 
+    /** High background activity ratio (>= [RATIO_HIGH]) costs this flat amount. */
+    const val PENALTY_BACKGROUND_RATIO = 6
+
+    /** Permission denied but still retrying costs this flat amount. */
+    const val PENALTY_DENIED_RETRY = 5
+
+    /** Long-idle but still active in background costs this flat amount. */
+    const val PENALTY_IDLE_ACTIVE = 5
+
+    /** Background activity ratio above this is flagged as high. */
+    const val RATIO_HIGH = 0.5
+
     /**
      * Sensitive component kinds that can launch or keep the app alive in the
      * background. Activity entries are intentionally excluded: they only run
@@ -153,5 +165,72 @@ object PrivacyScoreRules {
                 } else 0,
             ),
         )
+    }
+
+    /**
+     * 聚合后的隐私画像输入，全部来自本地已采集信号，不额外建表、不联网。
+     *
+     * [backgroundRatio] 为近期后台活动占比（0..1，无数据时取 0）；
+     * [deniedThenRetried] 表示权限被系统拒绝后仍在尝试调用；
+     * [longIdleButActive] 表示长期未进前台但近期仍有后台活动。
+     */
+    data class PrivacyInput(
+        val grantedDangerousPerms: Int,
+        val trackerFamilies: List<String>,
+        val backgroundComponents: Int,
+        val backgroundRatio: Double = 0.0,
+        val deniedThenRetried: Boolean = false,
+        val longIdleButActive: Boolean = false,
+    )
+
+    /** 完整评估结果：0..100 分 + 逐条可解释理由。 */
+    data class PrivacyReport(
+        val score: Int,
+        val level: Level,
+        val signals: List<Signal>,
+    )
+
+    /**
+     * 综合评估：在原有三类信号上叠加后台占比、被拒后重试、长期后台活动，
+     * 每条风险都对应一句中文理由，便于详情页解释“为什么是这个分”。
+     */
+    fun assess(input: PrivacyInput): PrivacyReport {
+        val signals = evaluate(
+            grantedDangerousPerms = input.grantedDangerousPerms,
+            trackerFamilies = input.trackerFamilies,
+            backgroundComponents = input.backgroundComponents,
+        ).toMutableList()
+
+        if (input.backgroundRatio >= RATIO_HIGH) {
+            signals += Signal(
+                key = "background_ratio",
+                label = "后台活动占比",
+                ok = false,
+                detail = "近期后台活动占比约 ${(input.backgroundRatio * 100).toInt()}%，偏高",
+                penalty = PENALTY_BACKGROUND_RATIO,
+            )
+        }
+        if (input.deniedThenRetried) {
+            signals += Signal(
+                key = "denied_retry",
+                label = "被拒后重试",
+                ok = false,
+                detail = "权限被系统拒绝后仍在尝试调用",
+                penalty = PENALTY_DENIED_RETRY,
+            )
+        }
+        if (input.longIdleButActive) {
+            signals += Signal(
+                key = "idle_active",
+                label = "长期后台活动",
+                ok = false,
+                detail = "长期未打开应用，但近期仍有后台活动",
+                penalty = PENALTY_IDLE_ACTIVE,
+            )
+        }
+
+        val penalty = signals.filter { !it.ok }.sumOf { it.penalty }
+        val score = (100 - penalty).coerceIn(0, 100)
+        return PrivacyReport(score, level(score), signals)
     }
 }

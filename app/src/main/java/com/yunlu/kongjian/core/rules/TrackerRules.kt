@@ -56,6 +56,25 @@ object TrackerRules {
     fun familyCount(identifiers: List<String>): Int = groupByIdentifiers(identifiers).size
 
     /**
+     * 原生库（.so）文件名片段 -> 家族标识。用于扫描 APK 内打包的
+     * 广告 / 分析原生库，生成应用技术画像。片段为小写 distinctive 子串。
+     */
+    val NATIVE_LIB_FRAGMENTS: Map<String, List<String>> = mapOf(
+        "umeng" to listOf("libumeng", "libmobclick"),
+        "ttad" to listOf("libttad", "libttlaunch"),
+        "appsflyer" to listOf("libappsflyer"),
+        "sensors" to listOf("libsensorsdata"),
+    )
+
+    /** 原生库文件名是否命中已知追踪 / 分析原生库；返回家族标识，未命中为 null。 */
+    fun matchNativeLib(libName: String): String? {
+        val lower = libName.lowercase()
+        return NATIVE_LIB_FRAGMENTS.entries.firstOrNull { (_, frags) ->
+            frags.any { lower.contains(it) }
+        }?.key
+    }
+
+    /**
      * Privacy rating 0..5 derived from how many distinct trackers are present.
      * 0 trackers -> 5 (best); each tracker lowers the score, floor 0.
      */

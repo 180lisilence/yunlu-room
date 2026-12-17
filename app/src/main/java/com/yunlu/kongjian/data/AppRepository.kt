@@ -32,6 +32,11 @@ import com.yunlu.kongjian.core.model.AppInfo
 import com.yunlu.kongjian.core.model.DANGEROUS_PERMISSIONS
 import com.yunlu.kongjian.core.model.PermissionInfo
 import com.yunlu.kongjian.core.model.SignatureInfo
+import com.yunlu.kongjian.core.model.BackupEntry
+import com.yunlu.kongjian.core.model.BackupDiff
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -276,6 +281,8 @@ class AppRepository @Inject constructor(
 
     private companion object {
         const val TAG = "YunluStorage"
+        const val BACKUP_DIR = "applist-backup"
+        const val BACKUP_FORMAT = "yunlu.applist"
     }
 
     /**
@@ -643,4 +650,68 @@ class AppRepository @Inject constructor(
 
     /** 30s TTL for the usage cache: fresh enough for a detail-page revisit. */
     private val usageCacheTtlMs = 30_000L
+
+    // ------------------------------------------------- app list backup / migrate
+
+    /** 导出整份已装应用元信息为结构化 JSON 文件（存在本应用私有目录）。 */
+    suspend fun exportAppList(entries: List<BackupEntry>): File = withContext(Dispatchers.IO) {
+        val root = File(context.filesDir, BACKUP_DIR).apply { if (!exists()) mkdirs() }
+        val arr = JSONArray()
+        entries.forEach { e ->
+            arr.put(
+                JSONObject().apply {
+                    put("packageName", e.packageName)
+                    put("label", e.label)
+                    put("versionName", e.versionName)
+                    put("versionCode", e.versionCode)
+                    put("installer", e.installer)
+                    put("isSystemApp", e.isSystemApp)
+                    put("targetSdk", e.targetSdk)
+                    put("signatureSha256", e.signatureSha256)
+                },
+            )
+        }
+        val rootJson = JSONObject().apply {
+            put("format", BACKUP_FORMAT)
+            put("formatVersion", 1)
+            put("exportedAt", System.currentTimeMillis())
+            put("entries", arr)
+        }
+        val out = File(root, "applist-${System.currentTimeMillis()}.json")
+        out.writeText(rootJson.toString(2), Charsets.UTF_8)
+        out
+    }
+
+    /** 从 JSON 文件读回备份条目；格式不符时返回空列表由调用方提示。 */
+    fun importAppList(file: File): List<BackupEntry> = runCatching {
+        val root = JSONObject(file.readText(Charsets.UTF_8))
+        val arr = root.optJSONArray("entries") ?: return@runCatching emptyList()
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            BackupEntry(
+                packageName = o.getString("packageName"),
+                label = o.optString("label", o.getString("packageName")),
+                versionName = o.optString("versionName", "-"),
+                versionCode = o.optLong("versionCode", 0L),
+                installer = o.optString("installer", null),
+                isSystemApp = o.optBoolean("isSystemApp", false),
+                targetSdk = o.optInt("targetSdk", 0),
+                signatureSha256 = o.optString("signatureSha256", null),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    /** 把备份条目与当前已装应用比对，返回差异（已装 / 落后 / 缺失 / 更新）。 */
+    suspend fun compareBackup(backup: List<BackupEntry>): List<BackupDiff> = withContext(Dispatchers.IO) {
+        val installed = packageManager.getInstalledPackages(0).associate { pi ->
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pi.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                pi.versionCode.toLong()
+            }
+            pi.packageName to code
+        }
+        com.yunlu.kongjian.core.model.compareBackup(backup, installed)
+    }
 }

@@ -73,7 +73,7 @@ data class ExtractUiState(
 
 @HiltViewModel
 class AppDetailViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val repository: AppRepository,
     private val extractor: ApkExtractor,
     private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
@@ -86,7 +86,16 @@ class AppDetailViewModel @Inject constructor(
 
     val shellReady: Boolean get() = shizuku.isReady
 
-    private val packageName: String = savedStateHandle["packageName"] ?: ""
+    private var overridePackage: String? = null
+
+    /** 双栏布局下由界面侧注入选中包名；为空时回退导航参数。 */
+    fun bindPackage(pkg: String?) {
+        if (pkg.isNullOrBlank()) return
+        overridePackage = pkg
+        load()
+    }
+
+    private val packageName: String get() = overridePackage ?: savedStateHandle["packageName"] ?: ""
 
     private val _uiState = MutableStateFlow(AppDetailUiState())
     val uiState: StateFlow<AppDetailUiState> = _uiState.asStateFlow()

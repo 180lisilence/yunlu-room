@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import com.yunlu.kongjian.core.rules.FailureReason
+import com.yunlu.kongjian.core.rules.FreezeRules
 import com.yunlu.kongjian.shell.IShellService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import rikka.shizuku.Shizuku
@@ -41,6 +43,11 @@ class ShizukuBridge @Inject constructor(
     private var bindStartedAt = 0L
     private var lastError: String? = null
 
+    /** 最近一次 shell 命令的退出码（-1 = 未执行 / 不可用）。 */
+    @Volatile
+    var lastExitCode: Int = -1
+        private set
+
     val isInstalled: Boolean
         get() = runCatching {
             context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
@@ -62,6 +69,16 @@ class ShizukuBridge @Inject constructor(
 
     /** Last failure detail, for the settings card. */
     val errorDetail: String? get() = lastError
+
+    /**
+     * 当前 Bridge 状态对应的失败原因；就绪 / 连接中返回 null。
+     * 供 ViewModel 把通道不可用、缺权限归类成界面可展示的提示。
+     */
+    fun failureReason(): FailureReason? = when (status()) {
+        ShellStatus.UNAVAILABLE -> FailureReason.UNAVAILABLE
+        ShellStatus.NO_PERMISSION -> FailureReason.NO_PERMISSION
+        ShellStatus.CONNECTING, ShellStatus.READY -> null
+    }
 
     /**
      * Live status. Commands now run through [Shizuku.newProcess], which needs
@@ -145,6 +162,7 @@ class ShizukuBridge @Inject constructor(
     fun exec(command: String): String? {
         if (!isAvailable || !hasPermission) {
             lastError = "Shizuku 不可用或无权限"
+            lastExitCode = -1
             return null
         }
         // Primary path: spawn a remote shell straight from Shizuku. No user
@@ -153,12 +171,15 @@ class ShizukuBridge @Inject constructor(
             val process = newProcess(command)
             val out = process.inputStream.bufferedReader().use { it.readText() }
             val err = process.errorStream.bufferedReader().use { it.readText() }
-            process.waitFor()
+            lastExitCode = process.waitFor()
             (out + err).trim().ifBlank { "OK" }
         }.onSuccess {
             lastError = null
             return it
-        }.onFailure { lastError = it.javaClass.simpleName + ": " + (it.message ?: "") }
+        }.onFailure {
+            lastError = it.javaClass.simpleName + ": " + (it.message ?: "")
+            lastExitCode = -1
+        }
 
         // Secondary path: the bound user service, when one is already alive.
         val bound = service ?: return null
@@ -224,6 +245,32 @@ class ShizukuBridge @Inject constructor(
         if (!safeArg(packageName)) return "ERR: 非法包名"
         return exec("pm ${if (enabled) "enable" else "disable-user"} --user 0 $packageName")
     }
+
+    /**
+     * 批量冻结计划：跳过自身 / 桌面 / 核心系统组件，其余执行
+     * `pm disable-user --user 0`，被 ROM 拦截的包解析为拒绝并带原因。
+     * 判定规则见 [FreezeRules]。
+     */
+    fun freezePlan(identities: List<FreezeRules.Identity>, selfPackage: String): FreezeRules.BatchResult =
+        FreezeRules.plan(identities, selfPackage) { pkg ->
+            if (!isAvailable || !hasPermission) {
+                FreezeRules.Outcome.Rejected("Shizuku 不可用或无权限")
+            } else {
+                val output = exec("pm disable-user --user 0 $pkg")
+                FreezeRules.parseCommandOutput(output, lastExitCode)
+            }
+        }
+
+    /** 批量解冻计划：对指定包执行 `pm enable`，归集成功 / 跳过 / 拒绝。 */
+    fun unfreezePlan(identities: List<FreezeRules.Identity>, selfPackage: String): FreezeRules.BatchResult =
+        FreezeRules.plan(identities, selfPackage) { pkg ->
+            if (!isAvailable || !hasPermission) {
+                FreezeRules.Outcome.Rejected("Shizuku 不可用或无权限")
+            } else {
+                val output = exec("pm enable $pkg")
+                FreezeRules.parseCommandOutput(output, lastExitCode)
+            }
+        }
 
     fun clearCache(packageName: String): String? {
         if (!safeArg(packageName)) return "ERR: 非法包名"

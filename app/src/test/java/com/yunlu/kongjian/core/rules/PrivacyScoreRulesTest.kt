@@ -78,4 +78,60 @@ class PrivacyScoreRulesTest {
         val rows = PrivacyScoreRules.evaluate(0, emptyList(), 0)
         assertTrue(rows.all { it.ok })
     }
+
+    @Test
+    fun `assess clean profile scores top`() {
+        val report = PrivacyScoreRules.assess(
+            PrivacyScoreRules.PrivacyInput(0, emptyList(), 0),
+        )
+        assertEquals(100, report.score)
+        assertEquals(PrivacyScoreRules.Level.EXCELLENT, report.level)
+        assertTrue(report.signals.all { it.ok })
+    }
+
+    @Test
+    fun `assess high background ratio emits a reason and penalty`() {
+        val report = PrivacyScoreRules.assess(
+            PrivacyScoreRules.PrivacyInput(0, emptyList(), 0, backgroundRatio = 0.7),
+        )
+        val signal = report.signals.first { it.key == "background_ratio" }
+        assertFalse(signal.ok)
+        assertTrue(signal.detail.contains("后台活动占比约 70%"))
+        assertEquals(PrivacyScoreRules.PENALTY_BACKGROUND_RATIO, signal.penalty)
+        assertEquals(100 - PrivacyScoreRules.PENALTY_BACKGROUND_RATIO, report.score)
+    }
+
+    @Test
+    fun `assess denied retry and idle active both emit reasons`() {
+        val report = PrivacyScoreRules.assess(
+            PrivacyScoreRules.PrivacyInput(
+                grantedDangerousPerms = 0,
+                trackerFamilies = emptyList(),
+                backgroundComponents = 0,
+                deniedThenRetried = true,
+                longIdleButActive = true,
+            ),
+        )
+        assertTrue(report.signals.any { it.key == "denied_retry" })
+        assertTrue(report.signals.any { it.key == "idle_active" })
+        val expected = PrivacyScoreRules.PENALTY_DENIED_RETRY +
+            PrivacyScoreRules.PENALTY_IDLE_ACTIVE
+        assertEquals(100 - expected, report.score)
+    }
+
+    @Test
+    fun `assess mixed signals accumulate and floor at zero`() {
+        val report = PrivacyScoreRules.assess(
+            PrivacyScoreRules.PrivacyInput(
+                grantedDangerousPerms = 20,
+                trackerFamilies = listOf("umeng", "bugly"),
+                backgroundComponents = 20,
+                backgroundRatio = 0.9,
+                deniedThenRetried = true,
+                longIdleButActive = true,
+            ),
+        )
+        assertEquals(0, report.score)
+        assertEquals(PrivacyScoreRules.Level.POOR, report.level)
+    }
 }

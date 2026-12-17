@@ -127,3 +127,27 @@ dependencies {
     // Local JVM tests for the pure clean/update rules (`gradlew testReleaseUnitTest`).
     testImplementation("junit:junit:4.13.2")
 }
+
+/**
+ * SBOM 收据：导出 release 运行时依赖清单（group:name:version，排序去重），
+ * 落到 build/reports/bom-dependencies.txt，供 CVE 核对与可复现构建留档。
+ * 不引入外部 SBOM 插件，避免额外网络插件依赖。
+ */
+tasks.register("exportReleaseBom") {
+    group = "reporting"
+    description = "导出 release 运行时依赖清单到 build/reports/bom-dependencies.txt"
+    val releaseRuntime = configurations.getByName("releaseRuntimeClasspath")
+    doLast {
+        val outDir = layout.buildDirectory.dir("reports").get().asFile
+        outDir.mkdirs()
+        val outFile = outDir.resolve("bom-dependencies.txt")
+        val lines = releaseRuntime.resolvedConfiguration.resolvedArtifacts
+            .map { art ->
+                val id = art.moduleVersion.id
+                "${id.group}:${id.name}:${id.version}"
+            }
+            .distinct()
+            .sorted()
+        outFile.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8)
+    }
+}

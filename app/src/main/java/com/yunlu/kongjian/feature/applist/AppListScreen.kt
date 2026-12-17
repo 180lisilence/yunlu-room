@@ -89,6 +89,7 @@ fun AppListScreen(
     onAppClick: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: AppListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -166,6 +167,7 @@ fun AppListScreen(
     val selectionActive = selected.isNotEmpty()
 
     Scaffold(
+        modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (selectionActive) {

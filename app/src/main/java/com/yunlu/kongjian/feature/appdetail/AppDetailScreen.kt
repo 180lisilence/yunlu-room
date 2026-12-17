@@ -78,6 +78,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun AppDetailScreen(
     onBack: () -> Unit,
+    initialPackage: String? = null,
+    modifier: Modifier = Modifier,
     viewModel: AppDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -85,6 +87,12 @@ fun AppDetailScreen(
     val storageState by viewModel.storageState.collectAsStateWithLifecycle()
     val usageState by viewModel.usageState.collectAsStateWithLifecycle()
     val privacyState by viewModel.privacyState.collectAsStateWithLifecycle()
+
+    // 双栏布局：选中包名由界面侧注入；单栏跳转时 initialPackage 为空，回退导航参数。
+    LaunchedEffect(initialPackage) {
+        if (!initialPackage.isNullOrBlank()) viewModel.bindPackage(initialPackage)
+    }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -181,6 +189,7 @@ fun AppDetailScreen(
     }
 
     Scaffold(
+        modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(

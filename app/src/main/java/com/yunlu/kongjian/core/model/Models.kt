@@ -201,3 +201,51 @@ fun List<AppInfo>.applyFilter(
         }
         .toList()
 }
+
+// ------------------------------------------------- app list backup / migrate
+
+/** 备份清单中的一条应用元信息（导出到结构化文件）。 */
+data class BackupEntry(
+    val packageName: String,
+    val label: String,
+    val versionName: String,
+    val versionCode: Long,
+    val installer: String?,
+    val isSystemApp: Boolean,
+    val targetSdk: Int,
+    val signatureSha256: String? = null,
+)
+
+/** 备份条目与当前设备的比对结果。 */
+enum class BackupMatch { INSTALLED, OUTDATED, MISSING, NEWER }
+
+data class BackupDiff(
+    val entry: BackupEntry,
+    val match: BackupMatch,
+    val currentVersionCode: Long,
+)
+
+/**
+ * 把备份条目和当前已装应用（包名 -> versionCode）比对：
+ *  - MISSING：当前未装，建议安装；
+ *  - OUTDATED：当前已装但版本低于备份，建议升级；
+ *  - INSTALLED：版本一致；
+ *  - NEWER：当前版本高于备份。
+ */
+fun compareBackup(
+    backup: List<BackupEntry>,
+    installed: Map<String, Long>,
+): List<BackupDiff> = backup.map { entry ->
+    val current = installed[entry.packageName]
+    val match = when {
+        current == null -> BackupMatch.MISSING
+        current < entry.versionCode -> BackupMatch.OUTDATED
+        current > entry.versionCode -> BackupMatch.NEWER
+        else -> BackupMatch.INSTALLED
+    }
+    BackupDiff(entry, match, current ?: 0L)
+}
+
+/** 建议安装 / 升级的条目：未装 + 版本落后。 */
+fun List<BackupDiff>.suggestedInstall(): List<BackupDiff> =
+    filter { it.match == BackupMatch.MISSING || it.match == BackupMatch.OUTDATED }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yunlu.kongjian.core.rules.AdaptiveLayoutRules
+import com.yunlu.kongjian.feature.appdetail.AppDetailScreen
 import com.yunlu.kongjian.feature.applist.AppListScreen
 import com.yunlu.kongjian.feature.boost.BoostScreen
 import com.yunlu.kongjian.feature.category.CategoryScreen
@@ -63,26 +67,47 @@ fun HomeShell(
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = BOTTOM_BAR_HEIGHT)
         ) {
-            when (tab) {
-                0 -> AppListScreen(
-                    onAppClick = onAppClick,
-                    onOpenSettings = onOpenSettings,
-                    onOpenStorage = onOpenStorage,
-                )
-                1 -> CategoryScreen(onAppClick = onAppClick)
-                2 -> BoostScreen(onOpenClean = onOpenClean)
-                else -> ProfileScreen(
-                    onOpenSettings = onOpenSettings,
-                    onOpenStorage = onOpenStorage,
-                    onOpenUsage = onOpenUsage,
-                    onOpenSite = onOpenSite,
-                    onOpenFeedback = onOpenFeedback,
-                )
+            // 宽屏（平板 / 折叠屏展开）：应用页走列表-详情双栏；窄屏保持跳转式单栏。
+            val wide = AdaptiveLayoutRules.shouldUseTwoPane(maxWidth.value)
+            var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
+
+            if (wide && tab == 0) {
+                val (listWeight, detailWeight) = AdaptiveLayoutRules.twoPaneWeights()
+                Row(Modifier.fillMaxSize()) {
+                    AppListScreen(
+                        onAppClick = { selectedPackage = it },
+                        onOpenSettings = onOpenSettings,
+                        onOpenStorage = onOpenStorage,
+                        modifier = Modifier.weight(listWeight),
+                    )
+                    AppDetailScreen(
+                        onBack = { selectedPackage = null },
+                        initialPackage = selectedPackage,
+                        modifier = Modifier.weight(detailWeight),
+                    )
+                }
+            } else {
+                when (tab) {
+                    0 -> AppListScreen(
+                        onAppClick = onAppClick,
+                        onOpenSettings = onOpenSettings,
+                        onOpenStorage = onOpenStorage,
+                    )
+                    1 -> CategoryScreen(onAppClick = onAppClick)
+                    2 -> BoostScreen(onOpenClean = onOpenClean)
+                    else -> ProfileScreen(
+                        onOpenSettings = onOpenSettings,
+                        onOpenStorage = onOpenStorage,
+                        onOpenUsage = onOpenUsage,
+                        onOpenSite = onOpenSite,
+                        onOpenFeedback = onOpenFeedback,
+                    )
+                }
             }
         }
         BottomNavBar(
