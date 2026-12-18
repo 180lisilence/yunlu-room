@@ -62,6 +62,6 @@
 
 ## 七、当前断点与接续入口
 
-- **最新版本**：3.1.0.007（versionCode 31007）；本地 HEAD 与远端 main 一致。
+- **最新版本**：3.1.0.008（versionCode 31008）；本地 HEAD 与远端 main 一致。
 - **未闭环**：见 `docs/DEVELOPMENT_LOG.md` 第五节遗留债与缺设备证据回归项；后续方向见 `docs/ROADMAP.md`。
 - **接续先核对**：当前执行环境 → 工程目录 `E:\new-address\9-云麓空间\src_ascii` → `git log` 最新提交 → 版本号与未提交改动，再按需求进入对应模块。
