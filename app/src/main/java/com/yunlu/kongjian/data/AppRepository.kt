@@ -3,6 +3,7 @@
 package com.yunlu.kongjian.data
 
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -18,8 +19,10 @@ import android.app.AppOpsManager
 import android.app.usage.StorageStatsManager
 import android.app.usage.UsageStatsManager
 import android.os.Build
+import android.os.Environment
 import android.os.Process
 import android.os.storage.StorageManager
+import android.provider.MediaStore
 import android.util.Log
 import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.core.model.AppDetail
@@ -283,6 +286,9 @@ class AppRepository @Inject constructor(
         const val TAG = "YunluStorage"
         const val BACKUP_DIR = "applist-backup"
         const val BACKUP_FORMAT = "yunlu.applist"
+        const val CATALOG_DIR = "applist-catalog"
+        const val CATALOG_FORMAT = "yunlu.appcatalog"
+        const val CATALOG_FORMAT_VERSION = 1
     }
 
     /**
@@ -714,4 +720,133 @@ class AppRepository @Inject constructor(
         }
         com.yunlu.kongjian.core.model.compareBackup(backup, installed)
     }
+
+    // ------------------------------------------------- app catalog export
+
+    /**
+     * Export the whole installed set as two separate JSON catalogs: one for
+     * third-party apps, one for system apps. Files are first written to private
+     * storage, then published into the public Download collection so the user
+     * can reach them from the system file manager.
+     */
+    suspend fun exportAppCatalog(): AppCatalogExport = withContext(Dispatchers.IO) {
+        val packages = packageManager.getInstalledPackages(0)
+        val thirdparty = JSONArray()
+        val system = JSONArray()
+        var thirdpartyCount = 0
+        var systemCount = 0
+        packages.forEach { pi ->
+            val ai = pi.applicationInfo ?: return@forEach
+            val entry = buildCatalogEntry(pi, ai)
+            if (ai.flags and ApplicationInfo.FLAG_SYSTEM != 0) {
+                system.put(entry)
+                systemCount++
+            } else {
+                thirdparty.put(entry)
+                thirdpartyCount++
+            }
+        }
+        val ts = System.currentTimeMillis()
+        val root = File(context.filesDir, CATALOG_DIR).apply { if (!exists()) mkdirs() }
+        val thirdpartyFile = File(root, "apps-thirdparty-$ts.json")
+        val systemFile = File(root, "apps-system-$ts.json")
+        thirdpartyFile.writeText(
+            catalogRoot("thirdparty", thirdparty, thirdpartyCount).toString(2),
+            Charsets.UTF_8,
+        )
+        systemFile.writeText(
+            catalogRoot("system", system, systemCount).toString(2),
+            Charsets.UTF_8,
+        )
+        val published = listOf(thirdpartyFile, systemFile).count { publishJsonToDownloads(it) }
+        AppCatalogExport(
+            thirdpartyCount = thirdpartyCount,
+            systemCount = systemCount,
+            publishedToDownloads = published == 2,
+            files = listOf(thirdpartyFile, systemFile),
+        )
+    }
+
+    private fun buildCatalogEntry(pi: PackageInfo, ai: ApplicationInfo): JSONObject {
+        val apkFile = ai.sourceDir?.let { File(it) }
+        return JSONObject().apply {
+            put("packageName", pi.packageName)
+            put(
+                "label",
+                runCatching { packageManager.getApplicationLabel(ai).toString() }
+                    .getOrDefault(pi.packageName),
+            )
+            put("versionName", pi.versionName ?: "-")
+            put(
+                "versionCode",
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pi.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    pi.versionCode.toLong()
+                },
+            )
+            put("isSystemApp", ai.flags and ApplicationInfo.FLAG_SYSTEM != 0)
+            put("enabled", ai.enabled)
+            put("installer", readInstallerPackageName(pi.packageName))
+            put("targetSdk", ai.targetSdkVersion)
+            put("minSdk", ai.minSdkVersion)
+            put("firstInstallTime", pi.firstInstallTime)
+            put("lastUpdateTime", pi.lastUpdateTime)
+            put("apkSizeBytes", apkFile?.length() ?: 0L)
+        }
+    }
+
+    private fun catalogRoot(category: String, apps: JSONArray, count: Int): JSONObject = JSONObject().apply {
+        put("format", CATALOG_FORMAT)
+        put("formatVersion", CATALOG_FORMAT_VERSION)
+        put("exportedAt", System.currentTimeMillis())
+        put("category", category)
+        put("count", count)
+        put("apps", apps)
+    }
+
+    /** Publish one JSON file into the public Download/云麓空间 collection. */
+    private fun publishJsonToDownloads(src: File): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, src.name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(
+                    MediaStore.Downloads.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_DOWNLOADS}/${ApkExtractor.DOWNLOAD_SUBDIR}",
+                )
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+            return try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    src.inputStream().use { input -> input.copyTo(out) }
+                }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } catch (_: Exception) {
+                resolver.delete(uri, null, null)
+                false
+            }
+        }
+        val dest = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            ApkExtractor.DOWNLOAD_SUBDIR,
+        )
+        if (!dest.exists() && !dest.mkdirs()) return false
+        return runCatching { src.copyTo(File(dest, src.name), overwrite = true); true }
+            .getOrDefault(false)
+    }
 }
+
+/** Result of the two-file app-catalog export. */
+data class AppCatalogExport(
+    val thirdpartyCount: Int,
+    val systemCount: Int,
+    val publishedToDownloads: Boolean,
+    val files: List<File>,
+)

@@ -25,8 +25,8 @@ android {
         applicationId = "com.yunlu.kongjian"
         minSdk = 24
         targetSdk = 35
-        versionCode = 31008
-        versionName = "3.1.0.008"
+        versionCode = 31009
+        versionName = "3.1.0.009"
     }
 
     signingConfigs {

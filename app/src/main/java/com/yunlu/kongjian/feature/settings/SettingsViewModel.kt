@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunlu.kongjian.BuildConfig
 import com.yunlu.kongjian.data.ApkExtractor
+import com.yunlu.kongjian.data.AppCatalogExport
+import com.yunlu.kongjian.data.AppRepository
 import com.yunlu.kongjian.data.Updater
 import com.yunlu.kongjian.data.WifiOnlyBlockedException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,6 +27,7 @@ class SettingsViewModel @Inject constructor(
     private val shizuku: com.yunlu.kongjian.data.shell.ShizukuBridge,
     private val inspector: com.yunlu.kongjian.data.ApkFileInspector,
     private val capabilities: com.yunlu.kongjian.core.permission.CapabilityRepository,
+    private val repository: AppRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
@@ -391,6 +394,26 @@ class SettingsViewModel @Inject constructor(
         _lastFailure.value = null
     }
 
+    // ---------------------------------------------------- app catalog export
+
+    private val _catalogBusy = MutableStateFlow(false)
+    val catalogBusy: StateFlow<Boolean> = _catalogBusy.asStateFlow()
+
+    private val _catalogResult = MutableSharedFlow<CatalogResult>(extraBufferCapacity = 1)
+    val catalogResult: SharedFlow<CatalogResult> = _catalogResult.asSharedFlow()
+
+    /** Write the installed app set to two JSON catalogs (thirdparty / system). */
+    fun exportCatalog() {
+        if (_catalogBusy.value) return
+        _catalogBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.exportAppCatalog() }
+                .onSuccess { _catalogResult.emit(CatalogResult.Done(it)) }
+                .onFailure { _catalogResult.emit(CatalogResult.Failed(it.message ?: "未知错误")) }
+            _catalogBusy.value = false
+        }
+    }
+
     fun consumeApkSummary() {
         // kept for binary compatibility with older callers; no state to clear now
     }
@@ -425,6 +448,12 @@ sealed interface OpenDirResult {
     data object Empty : OpenDirResult
     data object NoIntent : OpenDirResult
     data class Ready(val intent: Intent) : OpenDirResult
+}
+
+/** Outcome of the two-file app-catalog export. */
+sealed interface CatalogResult {
+    data class Done(val export: AppCatalogExport) : CatalogResult
+    data class Failed(val message: String) : CatalogResult
 }
 
 /** One row of the "already extracted APKs" list. */

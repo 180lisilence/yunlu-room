@@ -91,6 +91,7 @@ fun SettingsScreen(
     val apkSummary by viewModel.apkSummary.collectAsStateWithLifecycle()
     val silentState by viewModel.silentState.collectAsStateWithLifecycle()
     val apkFailed by viewModel.apkFailed.collectAsStateWithLifecycle()
+    val catalogBusy by viewModel.catalogBusy.collectAsStateWithLifecycle()
     // Registered once at the top of the composition; the picker itself only
     // launches on tap, so nothing here runs during the first frame.
     val pickApk = rememberLauncherForActivityResult(
@@ -148,6 +149,29 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.catalogResult.collect { result ->
+            when (result) {
+                is CatalogResult.Done -> {
+                    val export = result.export
+                    val msg = if (export.publishedToDownloads) {
+                        context.getString(
+                            R.string.settings_catalog_done,
+                            export.thirdpartyCount,
+                            export.systemCount,
+                        )
+                    } else {
+                        context.getString(R.string.settings_catalog_done_partial)
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                }
+                is CatalogResult.Failed -> snackbarHostState.showSnackbar(
+                    context.getString(R.string.settings_catalog_failed, result.message)
+                )
             }
         }
     }
@@ -596,6 +620,32 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // ---- catalog export ------------------------------------
+                Panel(
+                    index = "06",
+                    tag = "CATALOG",
+                    title = stringResource(R.string.settings_catalog_title),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_catalog_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = { viewModel.exportCatalog() },
+                        enabled = !catalogBusy,
+                    ) {
+                        Text(
+                            if (catalogBusy) {
+                                stringResource(R.string.settings_catalog_busy)
+                            } else {
+                                stringResource(R.string.settings_catalog_button)
+                            },
+                        )
                     }
                 }
 

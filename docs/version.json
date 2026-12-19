@@ -1,15 +1,15 @@
 {
-  "versionCode": 31008,
-  "versionName": "3.1.0.008",
-  "apk": "yunlu-space-3.1.0.008.apk",
-  "size": 7723163,
-  "sha256": "71cb5c5d565cb3d736be9e4cb20432fbb5d9701a895e2f3e2eb3a2da1a740136",
+  "versionCode": 31009,
+  "versionName": "3.1.0.009",
+  "apk": "yunlu-space-3.1.0.009.apk",
+  "size": 7726279,
+  "sha256": "b32b6e644c95aab65f312bcb108b12c30ff35a3f9c2fdc236d21bd358d7586b9",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.008"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.009"
   ],
-  "note": "3.1.0.008：重复文件检测升级为三层过滤（大小分桶→16KB 头部哈希预筛→内容指纹确认），大文件抽样多块哈希；Shizuku 批量冻结/解冻规则，自动跳过自身、桌面与核心系统组件并区分成功与 ROM 拒绝；隐私评分补充后台占比、被拒后重试、闲置后台活动等可解释信号；应用列表支持导出/导入与换机比对建议；新增高级筛选、90 天未启动归档建议、自启接收器识别、追踪器原生库扫描、权限分组与无线 ADB 配对引导；平板/折叠屏宽屏列表-详情双栏；统一操作结果归类。数据全部留在本机，仅更新检查联网。"
+  "note": "3.1.0.009：设置新增「应用目录导出」，把当前已装的第三方应用与系统应用分别导出为两个 JSON 清单（包名、名称、版本、版本码、启用状态、安装来源、SDK、首装/更新时间、APK 体积），保存到「下载/云麓空间」。数据全部留在本机，仅更新检查联网。"
 }
