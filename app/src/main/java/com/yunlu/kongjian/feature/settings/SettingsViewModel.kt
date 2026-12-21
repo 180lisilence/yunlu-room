@@ -402,7 +402,7 @@ class SettingsViewModel @Inject constructor(
     private val _catalogResult = MutableSharedFlow<CatalogResult>(extraBufferCapacity = 1)
     val catalogResult: SharedFlow<CatalogResult> = _catalogResult.asSharedFlow()
 
-    /** Write the installed app set to two JSON catalogs (thirdparty / system). */
+    /** Write a readable HTML catalog plus two JSON backups to the Download folder. */
     fun exportCatalog() {
         if (_catalogBusy.value) return
         _catalogBusy.value = true

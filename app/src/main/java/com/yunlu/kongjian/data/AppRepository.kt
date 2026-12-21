@@ -40,6 +40,9 @@ import com.yunlu.kongjian.core.model.BackupDiff
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -724,77 +727,103 @@ class AppRepository @Inject constructor(
     // ------------------------------------------------- app catalog export
 
     /**
-     * Export the whole installed set as two separate JSON catalogs: one for
-     * third-party apps, one for system apps. Files are first written to private
-     * storage, then published into the public Download collection so the user
-     * can reach them from the system file manager.
+     * Export the installed app set as a human-readable HTML report (primary
+     * artifact, opened straight from the file manager) plus two JSON backups
+     * (thirdparty / system). Everything is first written to private storage,
+     * then published into the public Download/云麓空间 collection.
      */
     suspend fun exportAppCatalog(): AppCatalogExport = withContext(Dispatchers.IO) {
         val packages = packageManager.getInstalledPackages(0)
-        val thirdparty = JSONArray()
-        val system = JSONArray()
-        var thirdpartyCount = 0
-        var systemCount = 0
+        val thirdparty = mutableListOf<CatalogApp>()
+        val system = mutableListOf<CatalogApp>()
         packages.forEach { pi ->
             val ai = pi.applicationInfo ?: return@forEach
-            val entry = buildCatalogEntry(pi, ai)
-            if (ai.flags and ApplicationInfo.FLAG_SYSTEM != 0) {
-                system.put(entry)
-                systemCount++
-            } else {
-                thirdparty.put(entry)
-                thirdpartyCount++
-            }
-        }
-        val ts = System.currentTimeMillis()
-        val root = File(context.filesDir, CATALOG_DIR).apply { if (!exists()) mkdirs() }
-        val thirdpartyFile = File(root, "apps-thirdparty-$ts.json")
-        val systemFile = File(root, "apps-system-$ts.json")
-        thirdpartyFile.writeText(
-            catalogRoot("thirdparty", thirdparty, thirdpartyCount).toString(2),
-            Charsets.UTF_8,
-        )
-        systemFile.writeText(
-            catalogRoot("system", system, systemCount).toString(2),
-            Charsets.UTF_8,
-        )
-        val published = listOf(thirdpartyFile, systemFile).count { publishJsonToDownloads(it) }
-        AppCatalogExport(
-            thirdpartyCount = thirdpartyCount,
-            systemCount = systemCount,
-            publishedToDownloads = published == 2,
-            files = listOf(thirdpartyFile, systemFile),
-        )
-    }
-
-    private fun buildCatalogEntry(pi: PackageInfo, ai: ApplicationInfo): JSONObject {
-        val apkFile = ai.sourceDir?.let { File(it) }
-        return JSONObject().apply {
-            put("packageName", pi.packageName)
-            put(
-                "label",
-                runCatching { packageManager.getApplicationLabel(ai).toString() }
+            val app = CatalogApp(
+                label = runCatching { packageManager.getApplicationLabel(ai).toString() }
                     .getOrDefault(pi.packageName),
-            )
-            put("versionName", pi.versionName ?: "-")
-            put(
-                "versionCode",
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                packageName = pi.packageName,
+                versionName = pi.versionName ?: "-",
+                versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     pi.longVersionCode
                 } else {
                     @Suppress("DEPRECATION")
                     pi.versionCode.toLong()
                 },
+                isSystemApp = ai.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                enabled = ai.enabled,
+                installer = readInstallerPackageName(pi.packageName),
+                targetSdk = ai.targetSdkVersion,
+                minSdk = ai.minSdkVersion,
+                firstInstallTime = pi.firstInstallTime,
+                lastUpdateTime = pi.lastUpdateTime,
+                apkSizeBytes = ai.sourceDir?.let { File(it).length() } ?: 0L,
             )
-            put("isSystemApp", ai.flags and ApplicationInfo.FLAG_SYSTEM != 0)
-            put("enabled", ai.enabled)
-            put("installer", readInstallerPackageName(pi.packageName))
-            put("targetSdk", ai.targetSdkVersion)
-            put("minSdk", ai.minSdkVersion)
-            put("firstInstallTime", pi.firstInstallTime)
-            put("lastUpdateTime", pi.lastUpdateTime)
-            put("apkSizeBytes", apkFile?.length() ?: 0L)
+            if (app.isSystemApp) system.add(app) else thirdparty.add(app)
         }
+        thirdparty.sortByDescending { it.apkSizeBytes }
+        system.sortByDescending { it.apkSizeBytes }
+
+        val ts = System.currentTimeMillis()
+        val root = File(context.filesDir, CATALOG_DIR).apply { if (!exists()) mkdirs() }
+
+        // JSON backups (machine-readable, kept for later import/analysis).
+        val thirdpartyJson = JSONArray().apply { thirdparty.forEach { put(toJsonEntry(it)) } }
+        val systemJson = JSONArray().apply { system.forEach { put(toJsonEntry(it)) } }
+        val thirdpartyFile = File(root, "apps-thirdparty-$ts.json")
+        val systemFile = File(root, "apps-system-$ts.json")
+        thirdpartyFile.writeText(
+            catalogRoot("thirdparty", thirdpartyJson, thirdparty.size).toString(2),
+            Charsets.UTF_8,
+        )
+        systemFile.writeText(
+            catalogRoot("system", systemJson, system.size).toString(2),
+            Charsets.UTF_8,
+        )
+
+        // Human-readable HTML report (the artifact the user opens directly).
+        val htmlFile = File(root, "应用清单-$ts.html")
+        htmlFile.writeText(buildCatalogHtml(thirdparty, system, ts), Charsets.UTF_8)
+
+        val published = listOf(htmlFile, thirdpartyFile, systemFile).count {
+            publishCatalogFile(it)
+        }
+        AppCatalogExport(
+            thirdpartyCount = thirdparty.size,
+            systemCount = system.size,
+            publishedToDownloads = published == 3,
+            htmlFile = htmlFile,
+            files = listOf(htmlFile, thirdpartyFile, systemFile),
+        )
+    }
+
+    private data class CatalogApp(
+        val label: String,
+        val packageName: String,
+        val versionName: String,
+        val versionCode: Long,
+        val isSystemApp: Boolean,
+        val enabled: Boolean,
+        val installer: String?,
+        val targetSdk: Int,
+        val minSdk: Int,
+        val firstInstallTime: Long,
+        val lastUpdateTime: Long,
+        val apkSizeBytes: Long,
+    )
+
+    private fun toJsonEntry(app: CatalogApp): JSONObject = JSONObject().apply {
+        put("packageName", app.packageName)
+        put("label", app.label)
+        put("versionName", app.versionName)
+        put("versionCode", app.versionCode)
+        put("isSystemApp", app.isSystemApp)
+        put("enabled", app.enabled)
+        put("installer", app.installer)
+        put("targetSdk", app.targetSdk)
+        put("minSdk", app.minSdk)
+        put("firstInstallTime", app.firstInstallTime)
+        put("lastUpdateTime", app.lastUpdateTime)
+        put("apkSizeBytes", app.apkSizeBytes)
     }
 
     private fun catalogRoot(category: String, apps: JSONArray, count: Int): JSONObject = JSONObject().apply {
@@ -806,13 +835,18 @@ class AppRepository @Inject constructor(
         put("apps", apps)
     }
 
-    /** Publish one JSON file into the public Download/云麓空间 collection. */
-    private fun publishJsonToDownloads(src: File): Boolean {
+    /** Publish one catalog file (HTML report or JSON backup) into the public Download/云麓空间 collection. */
+    private fun publishCatalogFile(src: File): Boolean {
+        val mime = if (src.name.endsWith(".html", ignoreCase = true)) {
+            "text/html"
+        } else {
+            "application/json"
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, src.name)
-                put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(MediaStore.Downloads.MIME_TYPE, mime)
                 put(
                     MediaStore.Downloads.RELATIVE_PATH,
                     "${Environment.DIRECTORY_DOWNLOADS}/${ApkExtractor.DOWNLOAD_SUBDIR}",
@@ -841,12 +875,123 @@ class AppRepository @Inject constructor(
         return runCatching { src.copyTo(File(dest, src.name), overwrite = true); true }
             .getOrDefault(false)
     }
+
+    // ------------------------------------------------------ HTML report helpers
+
+    private fun buildCatalogHtml(
+        thirdparty: List<CatalogApp>,
+        system: List<CatalogApp>,
+        ts: Long,
+    ): String {
+        val tpSize = thirdparty.sumOf { it.apkSizeBytes }
+        val sysSize = system.sumOf { it.apkSizeBytes }
+        val exportedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
+        val tpRows = thirdparty.joinToString("\n") { catalogRow(it) }
+        val sysRows = system.joinToString("\n") { catalogRow(it) }
+        return """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机应用清单</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1c1e21;--sub:#6b7280;--line:#e5e7eb;--brand:#2563eb;}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.5}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:13px;margin-bottom:16px}
+.cards{display:flex;gap:12px;margin-bottom:20px}
+.card{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card .n{font-size:22px;font-weight:700}
+.card .t{color:var(--sub);font-size:13px;margin-top:2px}
+.card .s{color:var(--brand);font-size:13px;margin-top:4px}
+h2{font-size:16px;margin:24px 0 10px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--sub);font-weight:600;background:#fafbfc}
+tr:last-child td{border-bottom:none}
+.name{font-weight:600}
+.pkg{color:var(--sub);font-size:11px;font-weight:400;word-break:break-all}
+.num{white-space:nowrap;text-align:right}
+th.num{text-align:right}
+.note{color:#b45309}
+.foot{margin-top:24px;color:var(--sub);font-size:12px;line-height:1.7}
+.foot li{margin:2px 0}
+</style>
+</head>
+<body>
+<h1>手机应用清单</h1>
+<div class="sub">导出时间：$exportedAt · 由云麓空间生成</div>
+<div class="cards">
+  <div class="card"><div class="n">${thirdparty.size}</div><div class="t">自己安装的应用</div><div class="s">安装包合计 ${sizeText(tpSize)}</div></div>
+  <div class="card"><div class="n">${system.size}</div><div class="t">系统预装应用</div><div class="s">安装包合计 ${sizeText(sysSize)}</div></div>
+</div>
+<h2>一、自己安装的应用（可卸载）</h2>
+<table>
+<thead><tr><th>应用</th><th>版本</th><th class="num">安装包大小</th><th>安装来源</th><th>安装时间</th><th>备注</th></tr></thead>
+<tbody>
+$tpRows
+</tbody>
+</table>
+<h2>二、系统预装应用（一般不要动）</h2>
+<table>
+<thead><tr><th>应用</th><th>版本</th><th class="num">安装包大小</th><th>安装来源</th><th>安装时间</th><th>备注</th></tr></thead>
+<tbody>
+$sysRows
+</tbody>
+</table>
+<div class="foot">
+<ul>
+<li>「安装包大小」是 APK 安装文件本身的体积，不等于在手机里实际占用的空间（实际占用还会包含缓存和数据，通常更大）。</li>
+<li>自己安装的应用可以正常卸载；系统预装是出厂自带的底层组件，删除可能导致功能异常，一般只建议停用。</li>
+<li>包名是应用在系统里的唯一编号，用来区分同名应用。</li>
+<li>安装来源：vivo 应用商店 / 游戏中心为渠道下载；手动安装(APK)为安装包文件手动安装；ADB/命令行为电脑调试方式安装。</li>
+</ul>
+</div>
+</body>
+</html>"""
+    }
+
+    private fun catalogRow(app: CatalogApp): String {
+        val note = if (!app.enabled) "已停用" else ""
+        return """<tr><td class="name">${escapeHtml(app.label)}<div class="pkg">${escapeHtml(app.packageName)}</div></td><td>${escapeHtml(app.versionName)}</td><td class="num">${sizeText(app.apkSizeBytes)}</td><td>${escapeHtml(sourceLabel(app.installer))}</td><td>${dateText(app.firstInstallTime)}</td><td class="note">$note</td></tr>"""
+    }
+
+    private fun sizeText(bytes: Long): String {
+        if (bytes <= 0) return "0 KB"
+        val kb = bytes / 1024.0
+        if (kb < 1024) return String.format(Locale.getDefault(), "%.1f KB", kb)
+        return String.format(Locale.getDefault(), "%.1f MB", kb / 1024.0)
+    }
+
+    private fun dateText(ms: Long): String {
+        if (ms <= 0) return "未知"
+        val d = Date(ms)
+        if (d.before(Date(946684800000L))) return "出厂/未知"
+        return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(d)
+    }
+
+    private fun sourceLabel(installer: String?): String = when (installer) {
+        "com.bbk.appstore" -> "vivo 应用商店"
+        "com.android.packageinstaller" -> "手动安装(APK)"
+        "com.android.shell" -> "ADB/命令行"
+        "com.vivo.game" -> "vivo 游戏中心"
+        null -> "预装/未知"
+        else -> installer
+    }
+
+    private fun escapeHtml(raw: String): String = raw
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
 }
 
-/** Result of the two-file app-catalog export. */
+/** Result of the app-catalog export: one HTML report plus two JSON backups. */
 data class AppCatalogExport(
     val thirdpartyCount: Int,
     val systemCount: Int,
     val publishedToDownloads: Boolean,
+    val htmlFile: File?,
     val files: List<File>,
 )

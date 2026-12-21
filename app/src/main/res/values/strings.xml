@@ -191,10 +191,10 @@
     <string name="settings_apk_parse_result">APK 信息</string>
     <string name="settings_apk_parse_failed">无法解析该文件，可能不是有效 APK</string>
     <string name="settings_catalog_title">应用目录导出</string>
-    <string name="settings_catalog_desc">把当前已装的第三方应用与系统应用分别导出为两个 JSON 文件，保存到「下载/云麓空间」</string>
-    <string name="settings_catalog_button">导出应用目录</string>
+    <string name="settings_catalog_desc">生成一份可直接打开查看的应用清单（HTML 表格，按大小排序，区分自己安装与系统预装），并附两个 JSON 备份，保存到「下载/云麓空间」</string>
+    <string name="settings_catalog_button">导出可读清单</string>
     <string name="settings_catalog_busy">导出中…</string>
-    <string name="settings_catalog_done">已导出 %1$d 个第三方应用、%2$d 个系统应用，保存到 下载/云麓空间</string>
+    <string name="settings_catalog_done">已生成应用清单：%1$d 个第三方应用、%2$d 个系统应用，见 下载/云麓空间</string>
     <string name="settings_catalog_done_partial">清单已生成，但部分文件未能同步到下载目录</string>
     <string name="settings_catalog_failed">导出失败：%1$s</string>
     <string name="apk_parse_label">应用名</string>
