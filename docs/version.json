@@ -1,15 +1,15 @@
 {
-  "versionCode": 31010,
-  "versionName": "3.1.0.010",
-  "apk": "yunlu-space-3.1.0.010.apk",
-  "size": 7726355,
-  "sha256": "079118079278339e27ef863b75bcaf2277b73d1285dc904ccd5cb96dc6c7ee98",
+  "versionCode": 31011,
+  "versionName": "3.1.0.011",
+  "apk": "yunlu-space-3.1.0.011.apk",
+  "size": 7726755,
+  "sha256": "b5d1a8aa7a931314d8abfa3019fb71be636f396a991592d9ff7c50b07f59919d",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.010"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.011"
   ],
-  "note": "3.1.0.010：应用目录导出改为直接生成可看懂的 HTML 清单（分「自己安装」与「系统预装」两组，按安装包大小排序，含应用名、版本、大小、安装来源、安装时间、停用标注与名词解释），手机上用浏览器或文件管理器即可直接查看；另附两个 JSON 备份供后续分析。数据全部留在本机，仅更新检查联网。"
+  "note": "3.1.0.011：应用列表页搜索栏下方新增「多选」入口按钮，点击直接进入批量选择模式（不再需要长按条目），点选即可勾选多个应用，顶部出现批量操作栏可全选、提取 APK、分享、停用、静默卸载；再次点击「退出多选」或批量栏关闭按钮即退出多选并清空选择。数据全部留在本机，仅更新检查联网。"
 }

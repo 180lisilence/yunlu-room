@@ -100,6 +100,8 @@ fun AppListScreen(
 
     var tabIndex by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
+    // 显式多选模式：由「多选」按钮或长按进入；进入后点条目即勾选，无需先选中才触发批量栏。
+    var selectionMode by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     // 低频操作（刷新 / 瘦身建议 / 设置）收进溢出菜单，顶栏只留"排序 + 更多"两个入口。
     var moreMenuOpen by remember { mutableStateOf(false) }
@@ -133,6 +135,7 @@ fun AppListScreen(
         viewModel.batchExtractMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
             selected = emptySet()
+            selectionMode = false
         }
     }
 
@@ -146,6 +149,7 @@ fun AppListScreen(
             pendingUninstall = emptyList()
             uninstallIndex = -1
             selected = emptySet()
+            selectionMode = false
         }
     }
 
@@ -164,7 +168,8 @@ fun AppListScreen(
     }
 
     val currentList = if (tabIndex == 0) state.userApps else state.systemApps
-    val selectionActive = selected.isNotEmpty()
+    // 顶部批量操作栏在「多选模式 + 已选中」时才出现；进入多选但还没勾选时，条目仍处于点选态。
+    val selectionActive = selectionMode && selected.isNotEmpty()
 
     Scaffold(
         modifier = modifier,
@@ -182,7 +187,7 @@ fun AppListScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = { selected = emptySet() }) {
+                        IconButton(onClick = { selected = emptySet(); selectionMode = false }) {
                             Icon(
                                 Icons.Filled.Close,
                                 contentDescription = stringResource(R.string.action_exit_selection),
@@ -355,13 +360,13 @@ fun AppListScreen(
                 singleLine = true,
             )
 
-            if (state.usageAvailable) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.usageAvailable) {
                     FilterChip(
                         selected = state.idleOnly,
                         onClick = viewModel::onToggleIdleOnly,
@@ -374,17 +379,37 @@ fun AppListScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                FilterChip(
+                    selected = selectionMode,
+                    onClick = {
+                        if (selectionMode) {
+                            selectionMode = false
+                            selected = emptySet()
+                        } else {
+                            selectionMode = true
+                        }
+                    },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (selectionMode) R.string.action_exit_selection
+                                else R.string.action_multi_select
+                            )
+                        )
+                    },
+                )
             }
 
             TabRow(selectedTabIndex = tabIndex) {
                 Tab(
                     selected = tabIndex == 0,
-                    onClick = { tabIndex = 0; selected = emptySet() },
+                    onClick = { tabIndex = 0; selected = emptySet(); selectionMode = false },
                     text = { Text("${stringResource(R.string.tab_user_apps)} ${state.userApps.size}") },
                 )
                 Tab(
                     selected = tabIndex == 1,
-                    onClick = { tabIndex = 1; selected = emptySet() },
+                    onClick = { tabIndex = 1; selected = emptySet(); selectionMode = false },
                     text = { Text("${stringResource(R.string.tab_system_apps)} ${state.systemApps.size}") },
                 )
             }
@@ -412,9 +437,9 @@ fun AppListScreen(
                                 AppRow(
                                     app = app,
                                     selected = app.packageName in selected,
-                                    selectionActive = selectionActive,
+                                    selectionActive = selectionMode,
                                     onClick = {
-                                        if (selectionActive) {
+                                        if (selectionMode) {
                                             selected = if (app.packageName in selected) {
                                                 selected - app.packageName
                                             } else {
@@ -424,7 +449,10 @@ fun AppListScreen(
                                             onAppClick(app.packageName)
                                         }
                                     },
-                                    onLongClick = { selected = selected + app.packageName },
+                                    onLongClick = {
+                                        selectionMode = true
+                                        selected = selected + app.packageName
+                                    },
                                     menuExpanded = itemMenuFor == app.packageName,
                                     onMenuDismiss = { itemMenuFor = null },
                                     onMenuOpen = { itemMenuFor = app.packageName },

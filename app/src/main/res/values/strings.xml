@@ -16,6 +16,7 @@
     <string name="action_uninstall_selected">卸载所选</string>
     <string name="action_select_all">全选</string>
     <string name="action_exit_selection">退出多选</string>
+    <string name="action_multi_select">多选</string>
     <string name="menu_app_detail">应用详情</string>
     <string name="menu_uninstall">卸载</string>
 
