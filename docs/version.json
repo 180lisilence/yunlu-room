@@ -1,15 +1,15 @@
 {
-  "versionCode": 31011,
-  "versionName": "3.1.0.011",
-  "apk": "yunlu-space-3.1.0.011.apk",
+  "versionCode": 31012,
+  "versionName": "3.1.0.012",
+  "apk": "yunlu-space-3.1.0.012.apk",
   "size": 7726755,
-  "sha256": "b5d1a8aa7a931314d8abfa3019fb71be636f396a991592d9ff7c50b07f59919d",
+  "sha256": "9b186d39654b2ce77b4df28608e710ece8b5f52149800eeebb64832aa4f01914",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.011"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.012"
   ],
-  "note": "3.1.0.011：应用列表页搜索栏下方新增「多选」入口按钮，点击直接进入批量选择模式（不再需要长按条目），点选即可勾选多个应用，顶部出现批量操作栏可全选、提取 APK、分享、停用、静默卸载；再次点击「退出多选」或批量栏关闭按钮即退出多选并清空选择。数据全部留在本机，仅更新检查联网。"
+  "note": "3.1.0.012：修复通过 Shizuku 静默安装较大 APK 时整包读入内存再 Base64 编码导致的 OOM 崩溃；改为流式分块读取、逐块编码追加，内存只持有当前小块，大包不再撑爆堆。数据全部留在本机，仅更新检查联网。"
 }

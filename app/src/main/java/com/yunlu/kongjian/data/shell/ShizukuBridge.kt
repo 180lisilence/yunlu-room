@@ -192,37 +192,59 @@ class ShizukuBridge @Inject constructor(
      * Installs an APK without the system installer UI.
      *
      * The shell runs as uid 2000 and cannot read app-private storage, so the
-     * archive is base64-encoded, pushed to `/data/local/tmp` in chunks that stay
-     * well under ARG_MAX, decoded there, installed with `pm install`, then wiped.
+     * archive is base64-encoded and appended to `/data/local/tmp` in chunks,
+     * decoded there, installed with `pm install`, then wiped.
+     *
+     * Memory stays flat: the APK is streamed through a small buffer instead of
+     * being read whole, and only the current chunk is base64-encoded. Reading
+     * chunks are multiples of 3 bytes so each base64 block stays within its own
+     * encode group and the concatenated stream still decodes cleanly. This
+     * avoids the OOM that came from holding a full byte[] plus a full base64
+     * string for large APKs.
      * Returns the `pm` output ("Success" on success) or an error string.
      */
     fun silentInstall(apk: java.io.File, onProgress: ((Int) -> Unit)? = null): String {
         if (!isAvailable || !hasPermission) return "ERR: Shizuku 不可用或无权限"
-        val bytes = runCatching { apk.readBytes() }.getOrElse {
-            return "ERR: 读取安装包失败 ${it.message}"
-        }
-        val b64 = android.util.Base64.encodeToString(
-            bytes, android.util.Base64.NO_WRAP
-        )
+        val total = apk.length()
+        if (total <= 0) return "ERR: 安装包为空或不存在"
         val tmpB64 = TMP_B64
         val tmpApk = TMP_APK
         exec("rm -f $tmpB64 $tmpApk") ?: return "ERR: 无法写入临时目录"
 
-        val chunk = INSTALL_CHUNK_BYTES
-        var offset = 0
+        val readChunk = INSTALL_CHUNK_BYTES
+        val buffer = ByteArray(readChunk)
+        var written = 0L
         var round = 0
-        while (offset < b64.length) {
-            val piece = b64.substring(offset, minOf(offset + chunk, b64.length))
-            val result = exec("printf '%s' '$piece' >> $tmpB64")
-                ?: return "ERR: 分块写入失败（第 ${round + 1} 段）"
-            if (result.contains("ERR", ignoreCase = true) && !result.contains("OK")) {
-                // printf never fails on its own; treat unexpected text as abort
-                runCatching { exec("rm -f $tmpB64 $tmpApk") }
-                return "ERR: $result"
+
+        val input = runCatching { apk.inputStream().buffered() }.getOrElse {
+            return "ERR: 读取安装包失败 ${it.message}"
+        }
+        input.use { stream ->
+            while (true) {
+                // Read a full chunk where possible; only the final partial block
+                // may be shorter, so every non-final block is a multiple of 3.
+                var off = 0
+                while (off < readChunk) {
+                    val r = stream.read(buffer, off, readChunk - off)
+                    if (r <= 0) break
+                    off += r
+                }
+                if (off <= 0) break
+                val n = off
+                val piece = android.util.Base64.encodeToString(
+                    if (n == readChunk) buffer else buffer.copyOf(n),
+                    android.util.Base64.NO_WRAP
+                )
+                val result = exec("printf '%s' '$piece' >> $tmpB64")
+                    ?: return "ERR: 分块写入失败（第 ${round + 1} 段）"
+                if (result.contains("ERR", ignoreCase = true) && !result.contains("OK")) {
+                    runCatching { exec("rm -f $tmpB64 $tmpApk") }
+                    return "ERR: $result"
+                }
+                written += n
+                round++
+                if (total > 0) onProgress?.invoke((written * 100 / total).toInt())
             }
-            offset += piece.length
-            round++
-            onProgress?.invoke((offset * 100) / b64.length)
         }
 
         val decode = exec("base64 -d $tmpB64 > $tmpApk && ls -l $tmpApk")
@@ -319,8 +341,8 @@ class ShizukuBridge @Inject constructor(
         private const val TMP_B64 = "/data/local/tmp/yunlu_install.b64"
         private const val TMP_APK = "/data/local/tmp/yunlu_install.apk"
 
-        /** Base64 pushed per command; keeps every write well under ARG_MAX. */
-        private const val INSTALL_CHUNK_BYTES = 256 * 1024
+        /** Bytes streamed per read (multiple of 3). Encodes to ~64KB of base64, well under the single-command-line-arg limit; keeps memory flat. */
+        private const val INSTALL_CHUNK_BYTES = 3 * 16384
 
         /** Allowed characters for interpolated package/permission arguments. */
         private val SAFE_ARG = Regex("^[A-Za-z0-9_.]+$")
