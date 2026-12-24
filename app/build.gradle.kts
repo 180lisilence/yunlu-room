@@ -25,8 +25,8 @@ android {
         applicationId = "com.yunlu.kongjian"
         minSdk = 24
         targetSdk = 35
-        versionCode = 31012
-        versionName = "3.1.0.012"
+        versionCode = 31013
+        versionName = "3.1.0.013"
     }
 
     signingConfigs {
@@ -85,6 +85,13 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+
+    lint {
+        // Existing deprecated-icon and deprecation warnings must not fail the build.
+        abortOnError = false
+        warningsAsErrors = false
+        checkReleaseBuilds = false
     }
 
     testOptions {

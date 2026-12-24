@@ -1,15 +1,15 @@
 {
-  "versionCode": 31012,
-  "versionName": "3.1.0.012",
-  "apk": "yunlu-space-3.1.0.012.apk",
-  "size": 7726755,
-  "sha256": "9b186d39654b2ce77b4df28608e710ece8b5f52149800eeebb64832aa4f01914",
+  "versionCode": 31013,
+  "versionName": "3.1.0.013",
+  "apk": "yunlu-space-3.1.0.013.apk",
+  "size": 7743139,
+  "sha256": "9418058fe18411a35b695400641210b0086cdf8843db35cee16960e5af8ea6b9",
   "channel": "stable",
   "rollout": 100,
   "critical": false,
   "mirror": [
     "https://lizyi.asia/yunlu2",
-    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.012"
+    "https://github.com/180lisilence/yunlu-room/releases/download/v3.1.0.013"
   ],
-  "note": "3.1.0.012：修复通过 Shizuku 静默安装较大 APK 时整包读入内存再 Base64 编码导致的 OOM 崩溃；改为流式分块读取、逐块编码追加，内存只持有当前小块，大包不再撑爆堆。数据全部留在本机，仅更新检查联网。"
+  "note": "3.1.0.013：代码审查收口。静默卸载/冻结/解冻/安装操作防重入并发保护；批量冻结解冻补包名白名单；回收站与清理记录写回加锁；存储缓存淘汰与图标软引用复用；更新清单下载限大小；目录遍历排除软链；清理空值类型告警。数据全部留在本机，仅更新检查联网。"
 }

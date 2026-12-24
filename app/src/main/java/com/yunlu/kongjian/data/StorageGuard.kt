@@ -95,7 +95,10 @@ class JunkTrash @Inject constructor(@ApplicationContext private val context: Con
 
     private fun indexFile(): File = File(root, "index.json")
 
-    fun entries(): List<TrashEntry> {
+    /** Serializes index read-modify-write and file moves so concurrent passes stay consistent. */
+    private val lock = Any()
+
+    fun entries(): List<TrashEntry> = synchronized(lock) {
         val file = indexFile()
         if (!file.exists()) return emptyList()
         val text = runCatching { file.readText() }.getOrNull() ?: return emptyList()
@@ -116,17 +119,17 @@ class JunkTrash @Inject constructor(@ApplicationContext private val context: Con
                 ),
             )
         }
-        return out.sortedByDescending { it.deletedAt }
+        out.sortedByDescending { it.deletedAt }
     }
 
-    fun totalBytes(): Long = entries().sumOf { it.bytes }
+    fun totalBytes(): Long = synchronized(lock) { entries().sumOf { it.bytes } }
 
     /**
      * Moves [items] into the trash and returns the entries actually moved.
      * A rename is used first (same volume, instant); copy+delete is the fallback
      * for the rare case where the rename is refused.
      */
-    fun move(items: List<JunkItem>, source: String): List<TrashEntry> {
+    fun move(items: List<JunkItem>, source: String): List<TrashEntry> = synchronized(lock) {
         if (items.isEmpty()) return emptyList()
         val stamp = System.currentTimeMillis()
         val bucket = File(root, stamp.toString())
@@ -174,7 +177,7 @@ class JunkTrash @Inject constructor(@ApplicationContext private val context: Con
     }
 
     /** Puts one entry back where it came from. */
-    fun restore(entry: TrashEntry): Boolean {
+    fun restore(entry: TrashEntry): Boolean = synchronized(lock) {
         val from = File(entry.trashPath)
         if (!from.exists()) {
             removeFromIndex(entry.id)
@@ -201,14 +204,14 @@ class JunkTrash @Inject constructor(@ApplicationContext private val context: Con
     }
 
     /** Empties the whole trash; returns how many bytes were reclaimed. */
-    fun purge(): Long {
+    fun purge(): Long = synchronized(lock) {
         val bytes = totalBytes()
         runCatching { root.deleteRecursively() }
-        return bytes
+        bytes
     }
 
     /** Drops entries older than the retention window. */
-    fun purgeOlderThan(days: Long = CleanRules.TRASH_RETENTION_DAYS): Int {
+    fun purgeOlderThan(days: Long = CleanRules.TRASH_RETENTION_DAYS): Int = synchronized(lock) {
         val cutoff = CleanRules.retentionCutoff(System.currentTimeMillis(), days)
         val all = entries()
         val stale = all.filter { it.deletedAt < cutoff }
@@ -218,36 +221,38 @@ class JunkTrash @Inject constructor(@ApplicationContext private val context: Con
         }
         runCatching { File(root, "index.json").delete() }
         save(all - stale.toSet())
-        return stale.size
+        stale.size
     }
 
     private fun removeFromIndex(id: String) {
-        save(entries().filterNot { it.id == id })
+        synchronized(lock) { save(entries().filterNot { it.id == id }) }
     }
 
     private fun save(list: List<TrashEntry>) {
-        if (list.isEmpty()) {
-            runCatching { indexFile().delete() }
-            return
-        }
-        val array = JSONArray()
-        for (e in list) {
-            array.put(
-                JSONObject().apply {
-                    put("id", e.id)
-                    put("name", e.name)
-                    put("original", e.originalPath)
-                    put("trash", e.trashPath)
-                    put("bytes", e.bytes)
-                    put("dir", e.isDirectory)
-                    put("at", e.deletedAt)
-                    put("source", e.source)
-                },
-            )
-        }
-        runCatching {
-            root.mkdirs()
-            indexFile().writeText(array.toString())
+        synchronized(lock) {
+            if (list.isEmpty()) {
+                runCatching { indexFile().delete() }
+                return
+            }
+            val array = JSONArray()
+            for (e in list) {
+                array.put(
+                    JSONObject().apply {
+                        put("id", e.id)
+                        put("name", e.name)
+                        put("original", e.originalPath)
+                        put("trash", e.trashPath)
+                        put("bytes", e.bytes)
+                        put("dir", e.isDirectory)
+                        put("at", e.deletedAt)
+                        put("source", e.source)
+                    },
+                )
+            }
+            runCatching {
+                root.mkdirs()
+                indexFile().writeText(array.toString())
+            }
         }
     }
 
@@ -276,7 +281,10 @@ class CleanLog @Inject constructor(@ApplicationContext private val context: Cont
 
     private val prefs = context.getSharedPreferences("yunlu_clean_log", Context.MODE_PRIVATE)
 
-    fun list(): List<CleanRecord> {
+    /** Serializes the read-modify-write cycles so two concurrent passes cannot overwrite each other. */
+    private val lock = Any()
+
+    fun list(): List<CleanRecord> = synchronized(lock) {
         val text = prefs.getString(KEY, null) ?: return emptyList()
         val array = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
         val out = ArrayList<CleanRecord>(array.length())
@@ -294,24 +302,24 @@ class CleanLog @Inject constructor(@ApplicationContext private val context: Cont
                 ),
             )
         }
-        return out
+        out
     }
 
-    fun add(record: CleanRecord) {
+    fun add(record: CleanRecord) = synchronized(lock) {
         val kept = (listOf(record) + list()).take(MAX_RECORDS)
         save(kept)
     }
 
-    fun clear() {
+    fun clear() = synchronized(lock) {
         prefs.edit().remove(KEY).apply()
     }
 
     /** Drops one pass from the trail (used after an undo). */
-    fun remove(id: String) {
+    fun remove(id: String) = synchronized(lock) {
         save(list().filterNot { it.id == id })
     }
 
-    private fun save(list: List<CleanRecord>) {
+    private fun save(list: List<CleanRecord>) = synchronized(lock) {
         val array = JSONArray()
         for (r in list) {
             array.put(

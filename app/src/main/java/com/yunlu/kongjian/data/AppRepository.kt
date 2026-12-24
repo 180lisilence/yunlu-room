@@ -140,9 +140,7 @@ class AppRepository @Inject constructor(
         AppInfo(
             packageName = packageInfo.packageName,
             label = label,
-            icon = runCatching {
-                rasterizeIcon(packageManager.getApplicationIcon(appInfo))
-            }.getOrNull(),
+            icon = iconFor(appInfo, packageInfo.packageName),
             versionName = packageInfo.versionName ?: "-",
             versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 packageInfo.longVersionCode
@@ -197,9 +195,7 @@ class AppRepository @Inject constructor(
             info = AppInfo(
                 packageName = packageInfo.packageName,
                 label = packageManager.getApplicationLabel(appInfo).toString(),
-                icon = runCatching {
-                    rasterizeIcon(packageManager.getApplicationIcon(appInfo))
-                }.getOrNull(),
+                icon = iconFor(appInfo, packageInfo.packageName),
                 versionName = packageInfo.versionName ?: "-",
                 versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     packageInfo.longVersionCode
@@ -263,6 +259,19 @@ class AppRepository @Inject constructor(
         null
     }
 
+    /** Soft-reference icon cache so repeated refreshes reuse the rasterized Bitmap instead of rebuilding it. */
+    private val iconCache = ConcurrentHashMap<String, java.lang.ref.SoftReference<Bitmap>>()
+
+    /** Resolve the launcher icon, reusing a cached Bitmap when it has not been reclaimed. */
+    private fun iconFor(appInfo: ApplicationInfo, pkg: String): Bitmap? {
+        iconCache[pkg]?.get()?.let { return it }
+        val bitmap = runCatching {
+            rasterizeIcon(packageManager.getApplicationIcon(appInfo))
+        }.getOrNull()
+        if (bitmap != null) iconCache[pkg] = java.lang.ref.SoftReference(bitmap)
+        return bitmap
+    }
+
     /** Rasterize a Drawable to a fixed-size Bitmap (IO-safe, never on main thread). */
     private fun rasterizeIcon(drawable: Drawable, sizePx: Int = 64): Bitmap? = try {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -285,6 +294,17 @@ class AppRepository @Inject constructor(
     private val storageCache = ConcurrentHashMap<String, CachedStorage>()
     private val storageCacheTtlMs = 60_000L
 
+    /** Drop expired entries and, if over the cap, evict the least-recently-used ones. */
+    private fun pruneStorageCache(now: Long) {
+        val expired = storageCache.entries.filter { now - it.value.ts >= storageCacheTtlMs }.map { it.key }
+        expired.forEach { storageCache.remove(it) }
+        if (storageCache.size > STORAGE_CACHE_MAX) {
+            val overflow = storageCache.size - STORAGE_CACHE_MAX
+            storageCache.entries.sortedBy { it.value.ts }.take(overflow).map { it.key }
+                .forEach { storageCache.remove(it) }
+        }
+    }
+
     private companion object {
         const val TAG = "YunluStorage"
         const val BACKUP_DIR = "applist-backup"
@@ -292,6 +312,7 @@ class AppRepository @Inject constructor(
         const val CATALOG_DIR = "applist-catalog"
         const val CATALOG_FORMAT = "yunlu.appcatalog"
         const val CATALOG_FORMAT_VERSION = 1
+        const val STORAGE_CACHE_MAX = 500
     }
 
     /**
@@ -316,8 +337,9 @@ class AppRepository @Inject constructor(
      * which is absent on lower versions (so [StorageUsage.aotBytes] is null).
      */
     suspend fun queryAppStorage(packageName: String): StorageUsage = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
         val cached = storageCache[packageName]
-        if (cached != null && System.currentTimeMillis() - cached.ts < storageCacheTtlMs) {
+        if (cached != null && now - cached.ts < storageCacheTtlMs) {
             return@withContext cached.usage
         }
         val ssm = context.getSystemService(StorageStatsManager::class.java)
@@ -336,7 +358,8 @@ class AppRepository @Inject constructor(
             // the UI already guards it. Re-enable once verified on a real API 35 device.
             aotBytes = null,
         )
-        storageCache[packageName] = CachedStorage(usage, System.currentTimeMillis())
+        pruneStorageCache(now)
+        storageCache[packageName] = CachedStorage(usage, now)
         usage
     }
 
@@ -347,6 +370,8 @@ class AppRepository @Inject constructor(
      * [storageCache] for 60s so the next refresh is instant.
      */
     suspend fun queryAllStorage(): Map<String, Long> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        pruneStorageCache(now)
         val ssm = context.getSystemService(StorageStatsManager::class.java)
         val storageManager = context.getSystemService(StorageManager::class.java)
         val uuid = storageManager.getUuidForPath(context.filesDir)
@@ -359,7 +384,7 @@ class AppRepository @Inject constructor(
                 async(bounded) {
                     val pkg = pi.packageName
                     val cached = storageCache[pkg]
-                    if (cached != null && System.currentTimeMillis() - cached.ts < storageCacheTtlMs) {
+                    if (cached != null && now - cached.ts < storageCacheTtlMs) {
                         pkg to cached.usage.totalBytes
                     } else {
                         total.incrementAndGet()
@@ -371,7 +396,7 @@ class AppRepository @Inject constructor(
                                 cacheBytes = stats.cacheBytes,
                                 externalCacheBytes = externalCacheBytesOf(stats),
                                 aotBytes = null,
-                            ).also { storageCache[pkg] = CachedStorage(it, System.currentTimeMillis()) }
+                            ).also { storageCache[pkg] = CachedStorage(it, now) }
                                 .totalBytes
                         }.onFailure { error ->
                             // Only the first failures are logged: a missing usage-
@@ -702,10 +727,10 @@ class AppRepository @Inject constructor(
                 label = o.optString("label", o.getString("packageName")),
                 versionName = o.optString("versionName", "-"),
                 versionCode = o.optLong("versionCode", 0L),
-                installer = o.optString("installer", null),
+                installer = o.optString("installer").takeIf { it.isNotBlank() },
                 isSystemApp = o.optBoolean("isSystemApp", false),
                 targetSdk = o.optInt("targetSdk", 0),
-                signatureSha256 = o.optString("signatureSha256", null),
+                signatureSha256 = o.optString("signatureSha256").takeIf { it.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())

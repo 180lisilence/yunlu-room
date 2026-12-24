@@ -228,21 +228,31 @@ class SettingsViewModel @Inject constructor(
     /** Progress / result of a silent install through Shizuku. */
     val silentState: StateFlow<String?> = _silentState.asStateFlow()
 
+    /** Guards against a second install launching while one run is in flight. */
+    private val _installBusy = MutableStateFlow(false)
+    val installBusy: StateFlow<Boolean> = _installBusy.asStateFlow()
+
     /**
      * Installs an extracted APK in place through Shizuku, skipping the system
      * installer dialog. Falls back to nothing when Shizuku is not ready.
      */
     fun silentInstallApk(file: java.io.File) {
+        if (_installBusy.value) return
         if (_shizukuStatus.value != com.yunlu.kongjian.data.shell.ShellStatus.READY) {
             _silentState.value = "需要 Shizuku 已就绪"
             return
         }
+        _installBusy.value = true
         _silentState.value = "准备中…"
         viewModelScope.launch(Dispatchers.IO) {
-            val result = shizuku.silentInstall(file) { percent ->
-                _silentState.value = "上传 $percent%"
+            try {
+                val result = shizuku.silentInstall(file) { percent ->
+                    _silentState.value = "上传 $percent%"
+                }
+                _silentState.value = result
+            } finally {
+                _installBusy.value = false
             }
-            _silentState.value = result
         }
     }
 

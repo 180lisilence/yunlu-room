@@ -8,6 +8,7 @@ import com.yunlu.kongjian.core.rules.CleanRules
 import com.yunlu.kongjian.core.rules.DuplicateMatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 import javax.inject.Inject
 
@@ -113,6 +114,7 @@ class JunkScanner @Inject constructor(
             if (!budget()) return
             val name = child.name
             when {
+                Files.isSymbolicLink(child.toPath()) -> Unit
                 child.isDirectory -> {
                     if (name == ".thumbnails") {
                         var size = 0L
@@ -190,6 +192,7 @@ class JunkScanner @Inject constructor(
         val children = runCatching { dir.listFiles() }.getOrNull() ?: return
         for (child in children) {
             if (child.name.startsWith(".") || child.name == "Android") continue
+            if (Files.isSymbolicLink(child.toPath())) continue
             if (child.isDirectory) {
                 collectBigFiles(child, depth + 1, minBytes, out)
                 continue

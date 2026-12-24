@@ -463,7 +463,19 @@ class Updater @Inject constructor(
             conn.connect()
             val code = conn.responseCode
             if (code !in 200..299) error("HTTP $code")
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            val buf = ByteArray(8192)
+            val out = StringBuilder()
+            var total = 0
+            conn.inputStream.use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_MANIFEST_BYTES) error("manifest 响应超出大小上限")
+                    out.append(String(buf, 0, n, Charsets.UTF_8))
+                }
+            }
+            return out.toString()
         } finally {
             conn.disconnect()
         }
@@ -513,6 +525,9 @@ class Updater @Inject constructor(
         private const val KEY_CACHE_BASE = "manifest_cache_base"
         private const val KEY_CACHE_TIME = "manifest_cache_time"
         private const val KEY_LAST_ERROR = "last_error"
+
+        /** Hard cap on the manifest JSON body so a bad source cannot exhaust memory. */
+        private const val MAX_MANIFEST_BYTES = 256 * 1024
         private const val KEY_LAST_CHECK = "last_check_at"
         private const val KEY_LAST_REMOTE = "last_remote_version"
         private const val KEY_LAST_REMOTE_CODE = "last_remote_code"

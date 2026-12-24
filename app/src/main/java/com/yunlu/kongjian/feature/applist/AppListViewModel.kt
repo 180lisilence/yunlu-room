@@ -73,6 +73,9 @@ class AppListViewModel @Inject constructor(
     private val _batchExtractMessage = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val batchExtractMessage: SharedFlow<String> = _batchExtractMessage
 
+    /** Reentrancy guard for the batch silent uninstall / enable-disable passes. */
+    private val _batchOpBusy = MutableStateFlow(false)
+
     private val _storageSummary = MutableStateFlow(StorageSummary(0, 0, 0))
     val storageSummary: StateFlow<StorageSummary> = _storageSummary
 
@@ -235,53 +238,65 @@ class AppListViewModel @Inject constructor(
      * apps are reported as skipped instead of silently failing.
      */
     fun silentUninstall(packages: Set<String>, systemPackages: Set<String>) {
+        if (_batchOpBusy.value) return
         if (packages.isEmpty() || !shizuku.isReady) {
             _batchExtractMessage.tryEmit("需要 Shizuku 已就绪")
             return
         }
+        _batchOpBusy.value = true
         viewModelScope.launch {
-            var ok = 0
-            var skipped = 0
-            var failed = 0
-            packages.forEach { pkg ->
-                if (pkg in systemPackages) {
-                    skipped++
-                } else {
-                    val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        shizuku.uninstallUser(pkg)
+            try {
+                var ok = 0
+                var skipped = 0
+                var failed = 0
+                packages.forEach { pkg ->
+                    if (pkg in systemPackages) {
+                        skipped++
+                    } else {
+                        val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            shizuku.uninstallUser(pkg)
+                        }
+                        if (out != null && out.contains("Success")) ok++ else failed++
                     }
-                    if (out != null && out.contains("Success")) ok++ else failed++
                 }
+                refresh()
+                _batchExtractMessage.emit(
+                    "静默卸载：成功 $ok 个" +
+                        (if (skipped > 0) "，跳过系统应用 $skipped 个" else "") +
+                        (if (failed > 0) "，失败 $failed 个" else "")
+                )
+            } finally {
+                _batchOpBusy.value = false
             }
-            refresh()
-            _batchExtractMessage.emit(
-                "静默卸载：成功 $ok 个" +
-                    (if (skipped > 0) "，跳过系统应用 $skipped 个" else "") +
-                    (if (failed > 0) "，失败 $failed 个" else "")
-            )
         }
     }
 
     /** Disables or re-enables several packages at once through the shell. */
     fun silentSetEnabled(packages: Set<String>, enable: Boolean) {
+        if (_batchOpBusy.value) return
         if (packages.isEmpty() || !shizuku.isReady) {
             _batchExtractMessage.tryEmit("需要 Shizuku 已就绪")
             return
         }
+        _batchOpBusy.value = true
         viewModelScope.launch {
-            var ok = 0
-            var failed = 0
-            packages.forEach { pkg ->
-                val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    shizuku.setEnabled(pkg, enable)
+            try {
+                var ok = 0
+                var failed = 0
+                packages.forEach { pkg ->
+                    val out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        shizuku.setEnabled(pkg, enable)
+                    }
+                    if (out != null) ok++ else failed++
                 }
-                if (out != null) ok++ else failed++
+                refresh()
+                val label = if (enable) "启用" else "停用"
+                _batchExtractMessage.emit(
+                    "批量$label：成功 $ok 个" + (if (failed > 0) "，失败 $failed 个" else "")
+                )
+            } finally {
+                _batchOpBusy.value = false
             }
-            refresh()
-            val label = if (enable) "启用" else "停用"
-            _batchExtractMessage.emit(
-                "批量$label：成功 $ok 个" + (if (failed > 0) "，失败 $failed 个" else "")
-            )
         }
     }
 }

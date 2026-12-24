@@ -275,22 +275,26 @@ class ShizukuBridge @Inject constructor(
      */
     fun freezePlan(identities: List<FreezeRules.Identity>, selfPackage: String): FreezeRules.BatchResult =
         FreezeRules.plan(identities, selfPackage) { pkg ->
-            if (!isAvailable || !hasPermission) {
-                FreezeRules.Outcome.Rejected("Shizuku 不可用或无权限")
-            } else {
-                val output = exec("pm disable-user --user 0 $pkg")
-                FreezeRules.parseCommandOutput(output, lastExitCode)
+            when {
+                !safeArg(pkg) -> FreezeRules.Outcome.Rejected("非法包名")
+                !isAvailable || !hasPermission -> FreezeRules.Outcome.Rejected("Shizuku 不可用或无权限")
+                else -> {
+                    val output = exec("pm disable-user --user 0 $pkg")
+                    FreezeRules.parseCommandOutput(output, lastExitCode)
+                }
             }
         }
 
     /** 批量解冻计划：对指定包执行 `pm enable`，归集成功 / 跳过 / 拒绝。 */
     fun unfreezePlan(identities: List<FreezeRules.Identity>, selfPackage: String): FreezeRules.BatchResult =
         FreezeRules.plan(identities, selfPackage) { pkg ->
-            if (!isAvailable || !hasPermission) {
-                FreezeRules.Outcome.Rejected("Shizuku 不可用或无权限")
-            } else {
-                val output = exec("pm enable $pkg")
-                FreezeRules.parseCommandOutput(output, lastExitCode)
+            when {
+                !safeArg(pkg) -> FreezeRules.Outcome.Rejected("非法包名")
+                !isAvailable || !hasPermission -> FreezeRules.Outcome.Rejected("Shizuku 不可用或无权限")
+                else -> {
+                    val output = exec("pm enable $pkg")
+                    FreezeRules.parseCommandOutput(output, lastExitCode)
+                }
             }
         }
 
